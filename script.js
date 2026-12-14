@@ -5,12 +5,12 @@ document.addEventListener("DOMContentLoaded", () => {
     // Pon aquí los nombres o rutas de tus imágenes de la LG SMART TV HD 32LR650BPSA
     const imagenesPremio = [
         
-        "FRONTAL.JPEG",
-        "MEDIDAS.JPEG",
-        "PATA.JPEG",
-        "LATERAL.JPEG",
-        "ARRIBA.JPEG",
-        "ATRAS.JPEG"
+        "FRONTAL.jpeg",
+        "MEDIDAS.jpeg",
+        "PATA.jpeg",
+        "LATERAL.jpeg",
+        "ARRIBA.jpeg",
+        "ATRAS.jpeg"
         
     ];
 
