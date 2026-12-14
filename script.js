@@ -2,6 +2,58 @@ document.addEventListener("DOMContentLoaded", () => {
     const PRECIO_BOLETO = 50;
     const TELEFONO_WHATSAPP = "526141160875";
 
+    // Pon aquí los nombres o rutas de tus imágenes de la LG SMART TV HD 32LR650BPSA
+    const imagenesPremio = [
+        "FRONTAL.JPEG",
+        "MEDIDAS.JPEG",
+        "PATA.JPEG",
+        "LATERAL.JPEG",
+        "ARRIBA.JPEG",
+        "ATRAS.JPEG"
+    ];
+
+    const ruletaImgEl = document.getElementById("ruleta-imagen");
+    const btnRuletaPrev = document.getElementById("btn-ruleta-prev");
+    const btnRuletaNext = document.getElementById("btn-ruleta-next");
+    const ruletaIndicadoresEl = document.getElementById("ruleta-indicadores");
+    let indiceImagen = 0;
+
+    function renderizarRuleta() {
+        const tieneImagenes = imagenesPremio.length > 0;
+        ruletaImgEl.src = tieneImagenes ? imagenesPremio[indiceImagen] : "";
+        ruletaImgEl.style.display = tieneImagenes ? "block" : "none";
+        btnRuletaPrev.style.display = imagenesPremio.length > 1 ? "flex" : "none";
+        btnRuletaNext.style.display = imagenesPremio.length > 1 ? "flex" : "none";
+
+        ruletaIndicadoresEl.innerHTML = "";
+        if (imagenesPremio.length > 1) {
+            imagenesPremio.forEach((_, idx) => {
+                const dot = document.createElement("button");
+                dot.type = "button";
+                dot.classList.add("ruleta-punto");
+                if (idx === indiceImagen) dot.classList.add("activo");
+                dot.setAttribute("aria-label", `Ver imagen ${idx + 1}`);
+                dot.addEventListener("click", () => {
+                    indiceImagen = idx;
+                    renderizarRuleta();
+                });
+                ruletaIndicadoresEl.appendChild(dot);
+            });
+        }
+    }
+
+    btnRuletaPrev.addEventListener("click", () => {
+        if (imagenesPremio.length === 0) return;
+        indiceImagen = (indiceImagen - 1 + imagenesPremio.length) % imagenesPremio.length;
+        renderizarRuleta();
+    });
+
+    btnRuletaNext.addEventListener("click", () => {
+        if (imagenesPremio.length === 0) return;
+        indiceImagen = (indiceImagen + 1) % imagenesPremio.length;
+        renderizarRuleta();
+    });
+
     const contenedorDecenas = document.getElementById("contenedor-decenas");
     const contadorBoletosEl = document.getElementById("contador-boletos");
     const totalPagarEl = document.getElementById("total-pagar");
@@ -22,8 +74,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const btnWhatsapp = document.getElementById("btn-whatsapp");
     const btnCopiar = document.getElementById("btn-copiar");
 
-    // BOLETOS VENDIDOS / APARTADOS
-    const boletosVendidosIniciales = [7,20];
+    // BOLETOS VENDIDOS / APARTADOS (números del 1 al 100): ej. [1, 5, 23]
+    const boletosVendidosIniciales = [];
 
     let boletosOcupados = [...boletosVendidosIniciales];
     let boletosSeleccionados = [];
@@ -134,7 +186,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const boletosLineas = boletosSeleccionados.map((n) => `*#${n}*`).join("\n");
 
         const mensaje =
-            `¡Hola! Quiero apartar los siguientes boletos de la Gran Rifa de Audífonos ($50 c/u):\n\n` +
+            `¡Hola! Quiero apartar los siguientes boletos de la Gran Rifa LG SMART TV HD 32LR650BPSA ($50 c/u):\n\n` +
             `Nombre: ${nombre}\n\n` +
             `Boletos:\n` +
             `${boletosLineas}\n\n` +
@@ -179,6 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    renderizarRuleta();
     actualizarResumenSeleccion();
     renderizarCuadricula();
 });
