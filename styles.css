@@ -3,7 +3,7 @@
     --bg-superficie: #121826;
     --bg-elevado: #182032;
     --borde-sutil: rgba(255, 255, 255, 0.09);
-    --borde-dorado: rgba(229, 193, 88, 0.4);
+    --borde-dorado: rgba(229, 193, 88, 0.42);
     --texto-principal: #f8fafc;
     --texto-secundario: #94a3b8;
     --oro: #e5c158;
@@ -63,7 +63,7 @@ body {
 .lead {
     color: var(--texto-secundario);
     font-size: 0.98rem;
-    max-width: 600px;
+    max-width: 620px;
     margin: 0 auto 22px;
 }
 
@@ -71,19 +71,83 @@ body {
     color: var(--texto-principal);
 }
 
-.marco-premio {
-    max-width: 310px;
+/* Ruleta / Carrusel de imágenes */
+.ruleta-premio {
+    max-width: 440px;
     margin: 0 auto 22px;
+}
+
+.ruleta-ventana {
+    position: relative;
     border-radius: 16px;
     overflow: hidden;
     border: 1px solid var(--borde-dorado);
-    background: #0f172a;
+    background: #ffffff; /* Fondo limpio para que combinen las imágenes de medidas */
+    min-height: 240px;
+    max-height: 360px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.marco-premio img {
+.ruleta-ventana img {
     width: 100%;
     height: auto;
+    max-height: 360px;
+    object-fit: contain; /* Muestra toda la imagen sin recortar las medidas */
     display: block;
+}
+
+.ruleta-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--borde-dorado);
+    background: rgba(11, 15, 23, 0.78);
+    color: var(--oro);
+    font-size: 1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.ruleta-btn:hover {
+    background: rgba(229, 193, 88, 0.22);
+}
+
+.ruleta-btn.prev {
+    left: 10px;
+}
+
+.ruleta-btn.next {
+    right: 10px;
+}
+
+.ruleta-indicadores {
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 10px;
+}
+
+.ruleta-punto {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: none;
+    background: var(--gris);
+    cursor: pointer;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.ruleta-punto.activo {
+    background: var(--oro);
+    transform: scale(1.25);
 }
 
 .resumen-rapido {
@@ -172,7 +236,7 @@ body {
     color: var(--texto-principal);
 }
 
-/* Apartado de Link del Sorteo */
+/* Apartado del Link del Sorteo — Diseño tipo boleto auténtico */
 .sorteos-card {
     background: var(--bg-superficie);
     border: 1px solid var(--borde-sutil);
@@ -200,65 +264,99 @@ body {
     color: var(--texto-secundario);
 }
 
-.ticket-sorteo {
+.boleto-enlace {
     position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 18px;
-    border-radius: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: stretch;
     text-decoration: none;
+    border-radius: 14px;
+    border: 1px solid var(--borde-dorado);
+    background: linear-gradient(135deg, rgba(229, 193, 88, 0.16) 0%, rgba(24, 32, 50, 0.98) 55%, rgba(18, 24, 38, 0.98) 100%);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     overflow: hidden;
-    transition: transform 0.16s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-.ticket-sorteo::before,
-.ticket-sorteo::after {
+.boleto-enlace:hover {
+    transform: translateY(-2px);
+    border-color: var(--oro);
+    box-shadow: 0 12px 26px rgba(229, 193, 88, 0.18);
+}
+
+/* Muescas semicirculares superior e inferior en la línea de corte del boleto */
+.boleto-enlace::before,
+.boleto-enlace::after {
     content: "";
     position: absolute;
-    top: 50%;
-    width: 10px;
-    height: 10px;
+    left: calc(100% - 92px);
+    width: 14px;
+    height: 14px;
     background: var(--bg-superficie);
+    border: 1px solid var(--borde-dorado);
     border-radius: 50%;
-    transform: translateY(-50%);
+    z-index: 2;
 }
 
-.ticket-sorteo::before {
-    left: -5px;
-    border-right: 1px solid var(--borde-dorado);
+.boleto-enlace::before {
+    top: -8px;
 }
 
-.ticket-sorteo::after {
-    right: -5px;
-    border-left: 1px solid var(--borde-dorado);
+.boleto-enlace::after {
+    bottom: -8px;
 }
 
-.ticket-sorteo .ticket-titulo {
-    font-size: 0.94rem;
-    font-weight: 700;
-    letter-spacing: 0.4px;
+.boleto-cuerpo {
+    padding: 15px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+}
+
+.boleto-etiqueta {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 1.3px;
     color: var(--oro);
 }
 
-.ticket-sorteo .ticket-estado {
-    font-size: 0.82rem;
-    color: #4ade80;
+.boleto-titulo {
+    font-size: 1rem;
     font-weight: 700;
-}
-
-.ticket-sorteo.activo {
-    border: 1px solid var(--borde-dorado);
-    background: linear-gradient(145deg, rgba(229, 193, 88, 0.16), rgba(24, 32, 50, 0.96));
     color: var(--texto-principal);
-    cursor: pointer;
 }
 
-.ticket-sorteo.activo:hover {
-    transform: translateY(-2px);
-    background: linear-gradient(145deg, rgba(229, 193, 88, 0.25), rgba(24, 32, 50, 1));
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+.boleto-accion {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #4ade80;
+}
+
+.boleto-talon {
+    width: 92px;
+    border-left: 2px dashed rgba(229, 193, 88, 0.45);
+    background: rgba(229, 193, 88, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 8px;
+    text-align: center;
+}
+
+.talon-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: var(--oro);
+}
+
+.talon-serie {
+    font-family: monospace;
+    font-size: 0.78rem;
+    color: var(--texto-secundario);
+    margin-top: 3px;
 }
 
 /* Aviso de actualización y fecha de rifas */
@@ -715,6 +813,27 @@ body {
     .resumen-rapido {
         grid-template-columns: 1fr;
         gap: 8px;
+    }
+
+    .boleto-enlace {
+        grid-template-columns: 1fr auto;
+    }
+
+    .boleto-enlace::before,
+    .boleto-enlace::after {
+        left: calc(100% - 74px);
+    }
+
+    .boleto-cuerpo {
+        padding: 12px 14px;
+    }
+
+    .boleto-titulo {
+        font-size: 0.88rem;
+    }
+
+    .boleto-talon {
+        width: 74px;
     }
 
     .barra-seleccion {
