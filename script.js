@@ -2,16 +2,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const PRECIO_BOLETO = 50;
     const TELEFONO_WHATSAPP = "526141160875";
 
-    // Pon aquí los nombres o rutas de tus imágenes de la LG SMART TV HD 32LR650BPSA
+   
     const imagenesPremio = [
-        
         "FRONTAL.jpeg",
         "MEDIDAS.jpeg",
-        "PATA.jpeg",
         "LATERAL.jpeg",
         "ARRIBA.jpeg",
-        "ATRAS.jpeg"
-        
+        "ATRAS.jpeg"        
     ];
 
     const ruletaImgEl = document.getElementById("ruleta-imagen");
