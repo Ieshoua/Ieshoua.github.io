@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gran Rifa de Audífonos — $50 MXN</title>
+    <title>Gran Rifa LG Smart TV HD 32LR650BPSA — $50 MXN</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -12,14 +12,26 @@
         <!-- Encabezado y presentación del premio -->
         <header class="encabezado">
             <span class="etiqueta-superior">EDICIÓN ESPECIAL • $50 POR BOLETO</span>
-            <h1>🎧 ¡Gran Rifa de Audífonos! 🎶</h1>
-            <p class="lead">¡Participa por solo <strong>$50 pesos</strong>! No dejes pasar la oportunidad de ganarte estos increíbles audífonos. La dinámica está diseñada para que tengas más posibilidades de llegar hasta el último sorteo.</p>
+            <h1>📺 ¡Gran Rifa LG Smart TV HD! ✨</h1>
+            <p class="lead">
+                Gánate una <strong>LG SMART TV HD 32LR650BPSA</strong> por solo <strong>$50 pesos</strong> por boleto. Participa con la dinámica de mini-rifas por decena para multiplicar tus oportunidades de llegar al sorteo final.
+            </p>
 
-            <div class="marco-premio">
-                <img src="premio.png" alt="Audífonos inalámbricos en su estuche y caja">
+            <!-- Ruleta / Carrusel de imágenes del premio -->
+            <div class="ruleta-premio" aria-label="Galería de imágenes del premio">
+                <div class="ruleta-ventana">
+                    <img id="ruleta-imagen" src="" alt="LG SMART TV HD 32LR650BPSA">
+                    <button type="button" id="btn-ruleta-prev" class="ruleta-btn prev" aria-label="Imagen anterior">&#10094;</button>
+                    <button type="button" id="btn-ruleta-next" class="ruleta-btn next" aria-label="Imagen siguiente">&#10095;</button>
+                </div>
+                <div id="ruleta-indicadores" class="ruleta-indicadores"></div>
             </div>
 
             <div class="resumen-rapido">
+                <div class="dato-resumen">
+                    <span>Premio</span>
+                    <strong>LG 32LR650BPSA</strong>
+                </div>
                 <div class="dato-resumen">
                     <span>Precio por boleto</span>
                     <strong>$50 MXN</strong>
@@ -27,10 +39,6 @@
                 <div class="dato-resumen">
                     <span>Total de boletos</span>
                     <strong>100 (1 al 100)</strong>
-                </div>
-                <div class="dato-resumen">
-                    <span>Inicio estimado</span>
-                    <strong>2.ª semana de diciembre</strong>
                 </div>
             </div>
         </header>
@@ -40,37 +48,46 @@
             <h2>📌 Reglas y dinámica del sorteo</h2>
             <ul class="lista-reglas">
                 <li>
-                    <strong>Fase 1 (10 Mini-Rifas):</strong> Los 100 números se agruparán por decenas (1-10, 11-20, 21-30... hasta el 91-100). De cada grupo de 10 boletos se elegirá 1 finalista.
+                    <strong>Premio oficial:</strong> LG SMART TV HD modelo <strong>32LR650BPSA</strong>.
                 </li>
                 <li>
-                    <strong>Estrategia:</strong> Si adquieres varios boletos, puedes escogerlos en distintas decenas para competir en diferentes mini-rifas simultáneamente.
+                    <strong>Fase 1 (10 Mini-Rifas):</strong> Los 100 números (1 al 100) se agrupan por decenas (1-10, 11-20, 21-30... hasta el 91-100). De cada grupo de 10 boletos sale 1 finalista.
                 </li>
                 <li>
-                    <strong>Fase 2 (Sorteo Final):</strong> Con los 10 finalistas seleccionados de cada decena, se realizará una última rifa para definir al ganador oficial de los audífonos.
+                    <strong>Estrategia:</strong> Si eliges varios boletos, puedes distribuirlos en distintas decenas para competir en varias mini-rifas a la vez.
                 </li>
                 <li>
-                    <strong>Condición y fecha:</strong> El sorteo se realizará una vez que se hayan liquidado todos los boletos. Las rifas iniciarán en <strong>diciembre</strong>; se calcula que la <strong>segunda semana de diciembre</strong>, en lo que se venden todos los boletos.
+                    <strong>Fase 2 (Sorteo Final):</strong> Con los 10 finalistas de cada decena se realiza el sorteo decisivo por la LG Smart TV HD 32LR650BPSA.
+                </li>
+                <li>
+                    <strong>Condición:</strong> El sorteo se realizará una vez que se hayan liquidado todos los boletos.
                 </li>
             </ul>
             <p class="cierre-reglas">
-                📲 ¿Quieres el tuyo? Selecciona tus números aquí abajo (o comenta el número que deseas / envíame inbox o WhatsApp) para confirmar y recibir los datos de pago. <strong>¡Mucha suerte a todos! 🍀</strong>
+                📲 Selecciona tus números verdes aquí abajo (o escríbeme por inbox o WhatsApp) para apartarlos y recibir los datos de pago. <strong>¡Mucha suerte a todos! 🍀</strong>
             </p>
         </section>
 
-        <!-- Link único del sorteo -->
+        <!-- Link único del sorteo con diseño de boleto -->
         <section class="sorteos-card" aria-label="Link del sorteo">
             <div class="sorteos-header">
-                <h2>🎟️ Link del Sorteo</h2>
+                <h2>🎟️ Acceso al Sorteo</h2>
                 <span class="sorteos-sub">Proyección oficial en vivo</span>
             </div>
             <a
                 href="https://www.veamoslasfotos.app/projection/sorteo?eventId=6afc98d49d574b4cbe94a185&id=6b05e2a1a529fb1c23bfa5eb"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="ticket-sorteo activo unico-sorteo"
+                class="boleto-enlace"
             >
-                <span class="ticket-titulo">Ver proyección del sorteo</span>
-                <span class="ticket-estado">Abrir enlace ↗</span>
+                <div class="boleto-cuerpo">
+                    <span class="boleto-etiqueta">•SORTEO LG TV•</span>
+                    <span class="boleto-titulo">Ver proyección del sorteo en vivo</span>
+                    <span class="boleto-accion">Toca aquí para abrir el enlace ↗</span>
+                </div>
+                <div class="boleto-talon" aria-hidden="true">
+                    <span class="talon-label">TV</span>
+                </div>
             </a>
         </section>
 
@@ -78,10 +95,10 @@
         <section class="aviso-boletos" aria-label="Aviso sobre actualización y disponibilidad de boletos">
             <h2>⏳ Aviso importante al elegir tus boletos</h2>
             <p>
-                Una vez que elijas tus boletos y recibas respuesta por WhatsApp, la actualización en la página/base de datos puede tardar entre <strong>5 y 10 minutos</strong> después de contestar el mensaje. También toma en cuenta que puede haber demora en responder o que alguien más haya solicitado el número antes y ya lo haya ganado.
+                Después de elegir tus boletos y contestar el mensaje por WhatsApp, la actualización en la base de datos puede tardar entre <strong>5 y 10 minutos</strong>. Toma en cuenta que puede tardar en contestarse o que alguien más haya pedido el número antes y ya lo haya ganado.
             </p>
             <p class="aviso-fecha">
-                📅 <strong>Inicio de rifas:</strong> En <strong>diciembre</strong> (se calcula que la <strong>segunda semana de diciembre</strong>, en lo que se terminan de vender todos los boletos).
+                📅 <strong>Inicio de rifas:</strong> Las rifas iniciarán en cuanto se venden todos los boletos de cada rifa.
             </p>
         </section>
 
@@ -127,13 +144,14 @@
             <h2 id="titulo-modal">Resumen de tu selección</h2>
 
             <div class="resumen-modal">
+                <p><strong>Premio:</strong> LG SMART TV HD 32LR650BPSA</p>
                 <p><strong>Boletos elegidos:</strong> <span id="lista-boletos-modal">—</span></p>
                 <p><strong>Mini-rifas cubiertas:</strong> <span id="rifas-cubiertas-modal">—</span></p>
                 <p class="total-destacado"><strong>Total a pagar:</strong> <span id="total-modal">$0 MXN</span></p>
             </div>
 
             <p class="aviso-modal">
-                ⏳ Tras contestar tu mensaje por WhatsApp, la actualización puede tardar de <strong>5 a 10 minutos</strong>. Puede tardar la respuesta o que alguien más haya pedido el número antes. Rifas estimadas para la <strong>primera semana de diciembre</strong> al liquidarse todos los boletos.
+                ⏳ Después de contestar por WhatsApp, la actualización puede tardar entre <strong>5 y 10 minutos</strong>. Puede tardar en contestarse o que alguien más haya pedido el número antes. Rifas estimadas para la <strong>primera semana de diciembre</strong> en lo que se venden todos los boletos.
             </p>
 
             <div class="campo">
@@ -155,6 +173,6 @@
         </div>
     </div>
 
-    <script src="script.js?v=1.0"></script>
+    <script src="script.js"></script>
 </body>
 </html>
