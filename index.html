@@ -3,63 +3,382 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Catan Personalizado — Explorador, Navegantes y Sandbox</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <title>Catan Personalizado — Online, Explorador, Navegantes y Sandbox</title>
+  <style>
+    :root {
+      --bg-ocean-1: #166ba0;
+      --bg-ocean-2: #0d4a75;
+      --player-accent: #e5b964;
+      --player-tint: rgba(229, 185, 100, 0.18);
+      --panel-bg: rgba(15, 23, 42, 0.92);
+      --panel-border: rgba(217, 179, 108, 0.45);
+      --gold: #e5b964;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --accent-blue: #38bdf8;
+      --radius: 12px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at 50% 40%, var(--bg-ocean-1), var(--bg-ocean-2));
+      color: var(--text-main);
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+    }
+    #game-container.panning { cursor: grabbing; }
+    #game-container.tool-active { cursor: crosshair; }
+
+    #board-svg { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    .hex-tile { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease; }
+    .hex-reveal { animation: flipReveal 0.45s ease-out; }
+    @keyframes flipReveal {
+      0% { opacity: 0.2; transform: scale(0.86); }
+      60% { opacity: 1; transform: scale(1.04); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes ambientFishR {
+      0%   { transform: translate(-90px, 6px); opacity: 0; }
+      15%  { opacity: 0.92; }
+      85%  { opacity: 0.92; }
+      100% { transform: translate(90px, -6px); opacity: 0; }
+    }
+    @keyframes ambientFishL {
+      0%   { transform: translate(90px, -6px) scaleX(-1); opacity: 0; }
+      15%  { opacity: 0.92; }
+      85%  { opacity: 0.92; }
+      100% { transform: translate(-90px, 6px) scaleX(-1); opacity: 0; }
+    }
+    .ambient-fish-r { animation: ambientFishR 11s linear infinite; }
+    .ambient-fish-l { animation: ambientFishL 13s linear infinite; }
+
+    @keyframes tileFishSwim {
+      0%   { transform: translate(-24px, 4px); opacity: 0; }
+      20%  { opacity: 0.92; }
+      80%  { opacity: 0.92; }
+      100% { transform: translate(24px, -4px); opacity: 0; }
+    }
+    @keyframes tileFishSwimRev {
+      0%   { transform: translate(24px, -6px) scaleX(-1); opacity: 0; }
+      20%  { opacity: 0.92; }
+      80%  { opacity: 0.92; }
+      100% { transform: translate(-24px, 6px) scaleX(-1); opacity: 0; }
+    }
+    .tile-fish-r { animation: tileFishSwim 6.5s ease-in-out infinite; }
+    .tile-fish-l { animation: tileFishSwimRev 7.5s ease-in-out infinite; }
+
+    @keyframes smokeSwirlCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes smokeSwirlCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    .smoke-ring-cw { transform-box: fill-box; transform-origin: center; animation: smokeSwirlCW 7s linear infinite; }
+    .smoke-ring-ccw { transform-box: fill-box; transform-origin: center; animation: smokeSwirlCCW 9.5s linear infinite; }
+
+    @keyframes smokeWispPulse {
+      0%, 100% { opacity: 0.55; transform: scale(0.92); }
+      50%      { opacity: 0.95; transform: scale(1.08); }
+    }
+    .smoke-wisp-pulse { transform-box: fill-box; transform-origin: center; animation: smokeWispPulse 2.8s ease-in-out infinite; }
+
+    .vertex-hit { cursor: pointer; transition: r 0.15s ease, fill 0.15s ease, stroke 0.15s ease; }
+    .vertex-hit:hover { fill: rgba(255, 255, 255, 0.85) !important; stroke: var(--player-accent) !important; stroke-width: 2.5px !important; }
+    .edge-hit { cursor: pointer; transition: stroke 0.15s ease, stroke-opacity 0.15s ease; }
+    .edge-hit:hover { stroke: rgba(255, 255, 255, 0.85) !important; stroke-opacity: 0.9 !important; }
+
+    .hud-top-left {
+      position: absolute;
+      top: calc(10px + env(safe-area-inset-top));
+      left: calc(10px + env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 20;
+      max-width: 345px;
+      pointer-events: none;
+      max-height: calc(100dvh - 115px);
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .hud-top-left > * { pointer-events: auto; }
+
+    .hud-top-right {
+      position: absolute;
+      top: calc(10px + env(safe-area-inset-top));
+      right: calc(10px + env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      z-index: 20;
+      max-width: 290px;
+    }
+
+    .hud-bottom-center {
+      position: absolute;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+      padding: 8px 12px;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+      max-width: 96vw;
+    }
+
+    .card {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: var(--radius);
+      padding: 11px 13px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; color: var(--player-accent); display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--player-tint); color: var(--player-accent); border: 1px solid var(--panel-border); white-space: nowrap; }
+    .badge-green { background: rgba(34, 197, 94, 0.16); color: #4ade80; border-color: rgba(34, 197, 94, 0.4); }
+    .badge-blue { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+
+    .stat-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 5px; color: var(--text-muted); gap: 8px; }
+    .stat-row strong { color: var(--text-main); text-align: right; }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(30, 41, 59, 0.92);
+      color: var(--text-main);
+      padding: 9px 13px;
+      min-height: 40px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: rgba(51, 65, 85, 0.96); border-color: var(--player-accent); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.active { background: var(--player-accent); color: #0b1220; border-color: #ffffff; box-shadow: 0 0 14px var(--player-tint); font-weight: 800; }
+    .btn.can-do { border-color: #4ade80; box-shadow: 0 0 10px rgba(74, 222, 128, 0.42); color: #dcfce7; background: rgba(20, 83, 45, 0.55); }
+    .btn.cant-do { opacity: 0.42; border-color: rgba(255, 255, 255, 0.08); }
+    .btn-primary { background: var(--player-accent); color: #0b1220; border-color: rgba(255, 255, 255, 0.65); font-weight: 800; }
+    .btn-sm { padding: 7px 11px; min-height: 36px; font-size: 12px; border-radius: 9px; }
+
+    .actions-menu-wrapper { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+    .actions-dropdown {
+      position: absolute;
+      bottom: calc(100% + 10px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.98);
+      border: 1.5px solid var(--player-accent);
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.65);
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 270px;
+      z-index: 40;
+    }
+    .actions-dropdown.open { display: flex; }
+    .actions-dropdown .btn { width: 100%; justify-content: space-between; min-height: 44px; }
+    .action-cost { font-size: 11px; opacity: 0.88; font-weight: 600; }
+
+    .shape-picker-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 4px 6px;
+    }
+    .shape-variant-btn {
+      width: 32px; height: 34px; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(30, 41, 59, 0.85); color: var(--text-main);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .shape-variant-btn.selected { background: var(--player-accent); color: #0b1220; border-color: #fff; }
+
+    .zoom-controls {
+      position: absolute;
+      bottom: calc(88px + env(safe-area-inset-bottom));
+      right: calc(12px + env(safe-area-inset-right));
+      display: flex; flex-direction: column; gap: 6px; z-index: 20;
+    }
+    .zoom-controls .btn { width: 44px; height: 44px; justify-content: center; font-size: 18px; padding: 0; }
+
+    .res-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .res-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 8px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(255, 255, 255, 0.12); font-size: 12px; font-weight: 700; }
+
+    .phase-banner { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--player-tint); border: 1px solid var(--panel-border); font-size: 12px; line-height: 1.35; color: var(--text-main); }
+
+    #toast {
+      position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: rgba(15, 23, 42, 0.96); border: 1.5px solid var(--player-accent);
+      color: var(--text-main); padding: 10px 18px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+      opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 120;
+      text-align: center; max-width: 92vw;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: radial-gradient(circle at 50% 35%, rgba(15, 45, 72, 0.88), rgba(5, 14, 24, 0.94));
+      display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 60; overflow-y: auto;
+    }
+    .modal-overlay.hidden { display: none; }
+
+    .modal-box {
+      width: 100%; max-width: 680px; background: rgba(15, 23, 42, 0.97);
+      border: 1.5px solid var(--player-accent); border-radius: 16px; padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); max-height: 92dvh; overflow-y: auto;
+    }
+    .setup-box {
+      width: 100%; max-width: 960px; background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(229, 185, 100, 0.45); border-radius: 18px; padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); max-height: 94dvh; overflow-y: auto;
+    }
+    .setup-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 12px; gap: 10px; }
+    .setup-header h1 { font-size: 22px; color: var(--gold); font-weight: 800; }
+    .setup-header p { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+
+    .online-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: rgba(14, 116, 144, 0.22); border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px; padding: 12px; margin-bottom: 14px;
+    }
+    .online-bar input { max-width: 190px; }
+
+    .setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .option-group { background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 13px; }
+    .option-group label.group-title { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--gold); font-weight: 700; margin-bottom: 10px; }
+    .choice-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .choice-btn { background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 10px; color: var(--text-main); cursor: pointer; text-align: left; transition: all 0.15s ease; min-height: 48px; }
+    .choice-btn:hover { border-color: rgba(229, 185, 100, 0.5); }
+    .choice-btn.selected { background: rgba(229, 185, 100, 0.18); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+    .choice-btn .c-title { font-size: 13px; font-weight: 700; display: block; }
+    .choice-btn .c-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; display: block; }
+
+    .toggle-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer; }
+    .toggle-row input[type="checkbox"] { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--gold); cursor: pointer; flex-shrink: 0; }
+    .toggle-row .t-title { font-size: 13px; font-weight: 600; display: block; }
+    .toggle-row .t-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; display: block; }
+
+    .slider-row { margin-top: 10px; padding: 8px 10px; background: rgba(15, 23, 42, 0.55); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--gold); height: 26px; }
+
+    select.select-input, input.text-input { width: 100%; padding: 9px 10px; min-height: 40px; border-radius: 8px; background: rgba(15, 23, 42, 0.9); color: var(--text-main); border: 1px solid rgba(229, 185, 100, 0.35); font-size: 13px; }
+    .player-row-card { display: flex; align-items: center; gap: 6px; background: rgba(15, 23, 42, 0.75); padding: 5px 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); }
+    .player-color-input { width: 34px; height: 32px; border: none; background: none; cursor: pointer; padding: 0; }
+    .player-names-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; }
+
+    .setup-footer { margin-top: 18px; display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 14px; }
+    .player-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    .builder-palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .builder-chip { padding: 7px 10px; min-height: 36px; border-radius: 8px; font-size: 12px; font-weight: 700; border: 1px solid rgba(255,255,255,0.16); background: rgba(30,41,59,0.9); color: var(--text-main); cursor: pointer; }
+    .builder-chip.active { border-color: var(--gold); background: rgba(229,185,100,0.22); color: #fde68a; }
+    .inv-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .inv-pill { font-size: 11px; padding: 3px 7px; border-radius: 7px; background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.12); }
+
+    .res-trade-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+    .res-trade-item { background: rgba(30,41,59,0.8); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 6px 4px; text-align: center; font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+    .qty-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+    .qty-btn { padding: 5px 0; font-size: 11px; font-weight: 700; border-radius: 5px; border: 1px solid rgba(255,255,255,0.15); background: rgba(15,23,42,0.9); color: #e2e8f0; cursor: pointer; }
+    .qty-btn.active { background: var(--player-accent); color: #0b1220; border-color: #fff; }
+    .custom-qty-input { width: 100%; text-align: center; padding: 4px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.22); background: rgba(15,23,42,0.95); color: #fff; font-size: 12px; font-weight: 700; }
+
+    .port-offers-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .port-offer-btn { justify-content: space-between; width: 100%; }
+
+    .variants-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+    .variant-card { background: rgba(30,41,59,0.85); border: 1.5px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text-main); min-height: 64px; }
+    .variant-card.selected { border-color: var(--gold); background: rgba(229,185,100,0.2); }
+    .variant-card span { font-size: 11px; font-weight: 700; }
+
+    .name-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .name-chip { padding: 6px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(30,41,59,0.9); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; cursor: pointer; }
+    .name-chip:hover { border-color: var(--gold); color: var(--gold); }
+
+    .building-label-bg { fill: rgba(15, 23, 42, 0.85); stroke: rgba(229, 185, 100, 0.65); stroke-width: 1; }
+    .building-label-txt { font-size: 10px; font-weight: 800; fill: #f8fafc; text-anchor: middle; }
+
+    .custom-grid {
+      display: grid; grid-template-columns: repeat(8, minmax(36px, 1fr)); gap: 3px;
+      justify-content: center; margin-top: 10px; background: rgba(15, 23, 42, 0.85);
+      padding: 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+    }
+    .custom-cell {
+      aspect-ratio: 1 / 1; min-height: 36px; border-radius: 6px;
+      border: 1px solid rgba(148,163,184,0.35); background: rgba(30,41,59,0.65);
+      cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; position: relative;
+    }
+    .custom-cell.rect-preview { border: 2px dashed #fde047 !important; background: rgba(253, 224, 71, 0.18) !important; }
+    .custom-cell.rect-anchor { border: 2px solid #38bdf8 !important; background: rgba(56, 189, 248, 0.25) !important; }
+    .error-msg { margin-top: 8px; font-size: 12px; color: #fca5a5; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.45); padding: 7px 10px; border-radius: 8px; display: none; }
+
+    #btn-toggle-hud { display: none; }
+
+    @media (max-width: 760px) {
+      .hud-top-right { display: none; }
+      #btn-toggle-hud { display: inline-flex; }
+      .hud-top-left { max-width: calc(100vw - 24px); max-height: 44dvh; }
+      .hud-top-left.collapsed .card:not(#hud-header-card) { display: none; }
+      .hud-bottom-center { width: calc(100vw - 16px); gap: 6px; padding: 8px; border-radius: 18px; }
+      .hud-bottom-center .btn { padding: 10px 12px; min-height: 44px; font-size: 13px; }
+      .shape-variant-btn { width: 30px; height: 36px; font-size: 12px; }
+      #active-tool-badge { display: none; }
+      .zoom-controls { bottom: calc(116px + env(safe-area-inset-bottom)); }
+      .choice-grid, .player-names-grid { grid-template-columns: 1fr; }
+      .setup-box { padding: 14px; }
+      .res-trade-grid { grid-template-columns: repeat(2, 1fr); }
+      .variants-grid { grid-template-columns: repeat(4, 1fr); }
+      .actions-dropdown { left: 0; transform: none; min-width: min(290px, 88vw); }
+    }
+  </style>
 </head>
 <body>
+
   <div id="toast"></div>
-
-  <!-- BLOQUEO DE ENTRADA: SALA + CONTRASEÑAS -->
-  <div id="auth-overlay" class="modal-overlay">
-    <div class="modal-box" style="max-width:520px;">
-      <h1 style="color:var(--gold); font-size:21px; margin-bottom:4px;">🌐 Acceso a Sala Catan</h1>
-      <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">
-        Ingresa la sala y tu nombre con contraseña para conectar.
-      </p>
-      <div id="auth-error" class="error-msg"></div>
-
-      <div class="option-group">
-        <label class="group-title">Sala</label>
-        <div class="row-flex">
-          <input id="auth-room" class="text-input" placeholder="Código de sala (ej. ISLA01)" style="flex:1;" />
-          <input id="auth-room-pass" type="password" class="text-input" placeholder="Contraseña de sala" style="flex:1;" />
-        </div>
-      </div>
-
-      <div class="option-group" style="margin-top:10px;">
-        <label class="group-title">Jugador</label>
-        <div class="row-flex">
-          <input id="auth-name" class="text-input" placeholder="Tu nombre" style="flex:1;" />
-          <input id="auth-pass" type="password" class="text-input" placeholder="Contraseña de tu nombre" style="flex:1;" />
-        </div>
-        <div id="auth-saved-profiles" class="name-chips"></div>
-      </div>
-
-      <div class="row-flex" style="margin-top:14px; justify-content:flex-end;">
-        <button class="btn" id="btn-auth-join" type="button">Entrar a sala</button>
-        <button class="btn btn-primary" id="btn-auth-create" type="button">Crear sala (Admin)</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- SALA DE ESPERA HASTA COMPLETAR JUGADORES -->
-  <div id="lobby-overlay" class="modal-overlay hidden">
-    <div class="modal-box" style="max-width:540px;">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h2 style="color:var(--gold); font-size:18px;">⏳ Sala de Espera</h2>
-        <span id="lobby-count-badge" class="badge">0 / 0</span>
-      </div>
-      <p id="lobby-status-text" style="font-size:13px; color:var(--text-muted); margin-top:8px;"></p>
-      <div id="lobby-players-list" style="margin-top:10px;"></div>
-      <div class="row-flex" style="margin-top:14px; justify-content:space-between;">
-        <button class="btn btn-sm" id="btn-lobby-logout" type="button">Cambiar de jugador</button>
-        <div class="row-flex">
-          <button class="btn btn-sm" id="btn-lobby-reopen-setup" type="button" style="display:none;">⚙️ Config Admin</button>
-          <button class="btn btn-primary" id="btn-lobby-start" type="button" disabled>Iniciar partida</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <div id="game-container">
     <svg id="board-svg" xmlns="http://www.w3.org/2000/svg">
@@ -87,26 +406,36 @@
             <span>⬢ Catan</span>
             <span id="mode-badge" class="badge">19 losetas</span>
           </span>
-          <button class="btn btn-sm" id="btn-toggle-hud" type="button">▾</button>
+          <button class="btn btn-sm" id="btn-toggle-hud" type="button" title="Mostrar/ocultar panel">▾</button>
         </div>
-        <div class="stat-row"><span>Sala:</span><strong id="hud-room-name">—</strong></div>
-        <div class="stat-row"><span>Rol:</span><strong id="hud-role-badge">—</strong></div>
-        <div class="stat-row"><span>Losetas descubiertas:</span><strong id="tile-counter">19 / 19</strong></div>
-        <div class="stat-row"><span>Ladrones en tablero:</span><strong id="robber-counter">1</strong></div>
-        <div class="stat-row"><span>Estado de costas:</span><strong id="coast-status">Fondo marino</strong></div>
-        <div class="stat-row" id="turn-row"><span>Turno:</span><strong id="turn-indicator">—</strong></div>
+        <div class="stat-row">
+          <span>Online:</span>
+          <strong id="online-status-hud" style="color:#94a3b8;">Local</strong>
+        </div>
+        <div class="stat-row">
+          <span>Losetas descubiertas:</span>
+          <strong id="tile-counter">19 / 19</strong>
+        </div>
+        <div class="stat-row">
+          <span>Ladrones en tablero:</span>
+          <strong id="robber-counter">1</strong>
+        </div>
+        <div class="stat-row">
+          <span>Estado de costas:</span>
+          <strong id="coast-status">Fondo marino</strong>
+        </div>
+        <div class="stat-row" id="turn-row">
+          <span>Turno:</span>
+          <strong id="turn-indicator">—</strong>
+        </div>
         <div id="phase-banner" class="phase-banner" style="display:none;"></div>
-        <div class="row-flex" style="margin-top:10px;">
-          <button class="btn btn-sm admin-only" id="btn-open-setup" type="button">⚙️ Menú</button>
-          <button class="btn btn-sm admin-only" id="btn-regenerate" type="button">🎲 Regenerar</button>
-          <label class="btn btn-sm" style="cursor:pointer;" title="Cambiar solo tu color">
-            🎨 Mi color <input type="color" id="my-color-picker" style="width:20px; height:20px; border:none; background:none; padding:0;" />
-          </label>
-          <button class="btn btn-sm" id="btn-switch-player" type="button">👤 Perfil</button>
+        <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btn-open-setup" title="Configurar partida o sala">⚙️ Menú</button>
+          <button class="btn btn-sm" id="btn-regenerate" title="Generar un nuevo mapa">🎲 Regenerar</button>
         </div>
       </div>
 
-      <div class="card admin-only" id="builder-card" style="display:none;">
+      <div class="card" id="builder-card" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:12px; font-weight:700; color:var(--gold);">🛠️ Armar Tablero Previo</span>
           <span id="builder-slots-badge" class="badge">0 / 19 áreas</span>
@@ -128,23 +457,25 @@
             <option value="none">Sin número</option>
           </select>
         </div>
-        <button class="btn btn-sm btn-primary" id="btn-finish-builder" style="width:100%; justify-content:center; margin-top:8px;">✅ Listo, empezar partida</button>
+        <button class="btn btn-sm btn-primary" id="btn-finish-builder" style="width:100%; justify-content:center; margin-top:8px;">
+          ✅ Listo, empezar partida
+        </button>
       </div>
 
       <div class="card" id="resources-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:12px; font-weight:700; color:var(--player-accent);">Recursos y Puntos</span>
+          <span style="font-size:12px; font-weight:700; color:var(--player-accent);" id="res-card-title">Recursos y Puntos</span>
           <span id="vp-badge" class="badge badge-green">0 PV</span>
         </div>
         <div class="res-grid" id="resource-bar"></div>
-        <div class="row-flex" style="margin-top:10px;">
-          <button class="btn btn-sm btn-primary turn-only" id="btn-roll-dice" style="flex:1; justify-content:center;">🎲 Tirar Dados</button>
-          <button class="btn btn-sm turn-only" id="btn-end-turn">Pasar Turno →</button>
+        <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" id="btn-roll-dice" style="flex:1; justify-content:center;">🎲 Tirar Dados</button>
+          <button class="btn btn-sm" id="btn-end-turn">Pasar Turno →</button>
         </div>
         <div id="dice-result" style="font-size:12px; color:var(--text-muted); margin-top:6px; text-align:center;"></div>
       </div>
 
-      <div class="card admin-only" id="sandbox-card" style="display:none;">
+      <div class="card" id="sandbox-card" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:12px; font-weight:700; color:#7dd3fc;">🗺️ Creador de Mapas (Sandbox)</span>
           <span id="sandbox-limit-badge" class="badge badge-blue">Infinitas</span>
@@ -170,7 +501,7 @@
             <option value="12">12</option><option value="none">Sin número</option>
           </select>
         </div>
-        <div class="row-flex" style="margin-top:8px;">
+        <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
           <button class="btn btn-sm" id="btn-sandbox-clear" style="flex:1; justify-content:center;">🧹 Limpiar</button>
           <button class="btn btn-sm btn-primary" id="btn-sandbox-play" style="flex:1; justify-content:center;">▶️ Jugar Sandbox</button>
         </div>
@@ -179,35 +510,37 @@
 
     <div class="hud-top-right">
       <div class="card" style="font-size:11px; line-height:1.5;">
-        <div style="font-weight:700; color:var(--player-accent); margin-bottom:4px;">Estado de sesión</div>
-        <div id="players-roster-hud" style="color:var(--text-muted);">—</div>
+        <div style="font-weight:700; color:var(--player-accent); margin-bottom:4px;">Controles del mapa</div>
+        <div style="color:var(--text-muted);">• 1 dedo / Arrastrar: Mover cámara</div>
+        <div style="color:var(--text-muted);">• 2 dedos / Rueda: Zoom in / out</div>
+        <div style="color:var(--text-muted);">• Sincronización en tiempo real</div>
       </div>
     </div>
 
     <div class="zoom-controls">
-      <button class="btn btn-sm" id="btn-zoom-in">+</button>
-      <button class="btn btn-sm" id="btn-zoom-out">−</button>
-      <button class="btn btn-sm" id="btn-zoom-reset">⌖</button>
+      <button class="btn btn-sm" id="btn-zoom-in" title="Acercar">+</button>
+      <button class="btn btn-sm" id="btn-zoom-out" title="Alejar">−</button>
+      <button class="btn btn-sm" id="btn-zoom-reset" title="Centrar mapa">⌖</button>
     </div>
 
     <div class="hud-bottom-center" id="bottom-hud">
       <button class="btn active" data-tool="pan">✋ Mover</button>
       <div class="actions-menu-wrapper" id="actions-menu-wrapper">
-        <button class="btn btn-primary turn-only" id="btn-toggle-actions">📋 Acciones ▾</button>
+        <button class="btn btn-primary" id="btn-toggle-actions">📋 Acciones ▾</button>
         <div class="actions-dropdown" id="actions-dropdown">
-          <button class="btn turn-only" data-tool="settlement" id="act-settlement"><span>🏠 Poblado</span><span class="action-cost" id="cost-settlement">1🌲 1🧱 1🐑 1🌾</span></button>
-          <button class="btn turn-only" data-tool="city" id="act-city"><span>🏰 Ciudad</span><span class="action-cost" id="cost-city">2🌾 3⛰️</span></button>
-          <button class="btn turn-only" data-tool="road" id="act-road"><span>🛣️ Camino</span><span class="action-cost" id="cost-road">1🌲 1🧱</span></button>
-          <button class="btn turn-only" data-tool="ship" id="act-ship"><span>⛵ Barco</span><span class="action-cost" id="cost-ship">1🌲 1🐑</span></button>
-          <button class="btn turn-only" id="act-trade"><span>🤝 Tradear</span><span class="action-cost">Jugador / Puertos / 4:1</span></button>
+          <button class="btn" data-tool="settlement" id="act-settlement"><span>🏠 Poblado</span><span class="action-cost" id="cost-settlement">1🌲 1🧱 1🐑 1🌾</span></button>
+          <button class="btn" data-tool="city" id="act-city"><span>🏰 Ciudad</span><span class="action-cost" id="cost-city">2🌾 3⛰️</span></button>
+          <button class="btn" data-tool="road" id="act-road"><span>🛣️ Camino</span><span class="action-cost" id="cost-road">1🌲 1🧱</span></button>
+          <button class="btn" data-tool="ship" id="act-ship"><span>⛵ Barco</span><span class="action-cost" id="cost-ship">1🌲 1🐑</span></button>
+          <button class="btn" id="act-trade"><span>🤝 Tradear</span><span class="action-cost">Jugador / Puertos / 4:1</span></button>
         </div>
       </div>
-      <div class="shape-picker-bar" id="quick-shape-bar"></div>
+      <div class="shape-picker-bar" id="quick-shape-bar" title="Forma predeterminada (1 a 8)"></div>
       <span id="active-tool-badge" class="badge">Herramienta: Mover</span>
     </div>
   </div>
 
-  <!-- MODALES ORIGINALES (construcción, descarte, robo, comercio, alertas, setup admin) -->
+  <!-- MODALES (sin cambios en núcleo) -->
   <div id="place-building-modal" class="modal-overlay hidden">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -216,7 +549,7 @@
       </div>
       <div class="option-group" style="margin-top:12px;">
         <label class="group-title">Nombre único de la construcción</label>
-        <input type="text" id="building-name-input" class="text-input" maxlength="26" />
+        <input type="text" id="building-name-input" class="text-input" maxlength="26" placeholder="Ej. Puerto Dorado..." />
         <div class="name-chips" id="building-name-suggestions"></div>
         <div id="building-name-error" class="error-msg"></div>
       </div>
@@ -230,7 +563,7 @@
           <option value="none">⏹️ Sin animación</option>
         </select>
       </div>
-      <div id="building-mode-tabs" class="row-flex" style="margin-top:12px;">
+      <div id="building-mode-tabs" style="display:flex; gap:8px; margin-top:12px;">
         <button type="button" class="btn btn-sm active" id="tab-preset-shapes" style="flex:1; justify-content:center;">🏛️ 8 Formas</button>
         <button type="button" class="btn btn-sm" id="tab-custom-grid" style="flex:1; justify-content:center;">📐 Editor Cuadrícula</button>
       </div>
@@ -240,21 +573,39 @@
       </div>
       <div id="panel-custom-grid" class="option-group" style="margin-top:10px; display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <label class="group-title" style="margin-bottom:0;">Cuadrícula</label>
+          <label class="group-title" style="margin-bottom:0;">Cuadrícula (centrado automático)</label>
           <span id="custom-area-badge" class="badge">Área: 0 / 20</span>
         </div>
         <div class="builder-palette" style="margin-top:8px;">
-          <button type="button" class="builder-chip active" data-gtool="cell">⬛ Celda</button>
-          <button type="button" class="builder-chip" data-gtool="circle">⬤ Círculo</button>
-          <button type="button" class="builder-chip" data-gtool="star">✦ Estrella</button>
+          <button type="button" class="builder-chip active" data-gtool="cell">⬛ Celda (1)</button>
+          <button type="button" class="builder-chip" data-gtool="circle">⬤ Círculo (1)</button>
+          <button type="button" class="builder-chip" data-gtool="star">✦ Estrella (1)</button>
           <button type="button" class="builder-chip" data-gtool="rect">▭ Rectángulo</button>
+          <button type="button" class="builder-chip" data-gtool="q_tl">◔ ¼ Sup-Izq</button>
+          <button type="button" class="builder-chip" data-gtool="q_tr">◕ ¼ Sup-Der</button>
+          <button type="button" class="builder-chip" data-gtool="q_bl">◔ ¼ Inf-Izq</button>
+          <button type="button" class="builder-chip" data-gtool="q_br">◕ ¼ Inf-Der</button>
+          <button type="button" class="builder-chip" data-gtool="tri_r_bl">◣ Rect ↙</button>
+          <button type="button" class="builder-chip" data-gtool="tri_r_br">◢ Rect ↘</button>
+          <button type="button" class="builder-chip" data-gtool="tri_r_tl">◤ Rect ↖</button>
+          <button type="button" class="builder-chip" data-gtool="tri_r_tr">◥ Rect ↗</button>
+          <button type="button" class="builder-chip" data-gtool="tri_i_u">▲ Isós ↑</button>
+          <button type="button" class="builder-chip" data-gtool="tri_i_d">▼ Isós ↓</button>
+          <button type="button" class="builder-chip" data-gtool="tri_i_l">◀ Isós ←</button>
+          <button type="button" class="builder-chip" data-gtool="tri_i_r">▶ Isós →</button>
+          <button type="button" class="builder-chip" data-gtool="tri_il_u">△ Bajo ↑</button>
+          <button type="button" class="builder-chip" data-gtool="tri_il_d">▽ Bajo ↓</button>
+          <button type="button" class="builder-chip" data-gtool="tri_il_l">◁ Bajo ←</button>
+          <button type="button" class="builder-chip" data-gtool="tri_il_r">▷ Bajo →</button>
+          <button type="button" class="builder-chip" data-gtool="tri_2x1_u">⟁ 2×1 ↑ (1)</button>
+          <button type="button" class="builder-chip" data-gtool="tri_2x1_d">⟁ 2×1 ↓ (1)</button>
           <button type="button" class="builder-chip" data-gtool="erase">🧽 Borrar</button>
           <button type="button" class="builder-chip" id="btn-clear-custom-grid">🧹 Limpiar</button>
         </div>
         <div id="custom-shape-grid" class="custom-grid"></div>
         <div id="custom-grid-error" class="error-msg"></div>
       </div>
-      <div class="row-flex" style="justify-content:flex-end; margin-top:14px;">
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
         <button class="btn" id="btn-cancel-building-2">Cancelar</button>
         <button class="btn btn-primary" id="btn-confirm-building">✅ Confirmar construcción</button>
       </div>
@@ -263,11 +614,11 @@
 
   <div id="discard-modal" class="modal-overlay hidden">
     <div class="modal-box" style="max-width:480px;">
-      <h2 style="color:#f87171; font-size:18px;">🏴‍☠️ Ladrón: Descarte obligatorio</h2>
-      <p id="discard-subtitle" style="font-size:13px; color:var(--text-muted); margin:8px 0;"></p>
+      <h2 style="color:#f87171; font-size:18px; margin-bottom:6px;">🏴‍☠️ Ladrón: Descarte obligatorio</h2>
+      <p id="discard-subtitle" style="font-size:13px; color:var(--text-muted); margin-bottom:10px;"></p>
       <div id="discard-grid" class="res-trade-grid"></div>
       <div id="discard-error" class="error-msg"></div>
-      <div class="row-flex" style="justify-content:flex-end; margin-top:14px;">
+      <div style="display:flex; justify-content:flex-end; margin-top:14px;">
         <button class="btn btn-primary" id="btn-confirm-discard">Confirmar descarte</button>
       </div>
     </div>
@@ -276,8 +627,8 @@
   <div id="confirm-regen-modal" class="modal-overlay hidden">
     <div class="modal-box" style="max-width:420px;">
       <h2 style="color:#facc15; font-size:18px; margin-bottom:8px;">⚠️ Regenerar tablero</h2>
-      <p style="font-size:13px; margin-bottom:16px;">¿Regenerar el tablero y perder el progreso actual?</p>
-      <div class="row-flex" style="justify-content:flex-end;">
+      <p style="font-size:13px; color:var(--text-main); line-height:1.5; margin-bottom:16px;">¿Regenerar el tablero y perder el progreso actual?</p>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
         <button class="btn" id="btn-cancel-regen">Cancelar</button>
         <button class="btn btn-primary" id="btn-confirm-regen">Sí, regenerar</button>
       </div>
@@ -287,16 +638,14 @@
   <div id="alert-modal" class="modal-overlay hidden">
     <div class="modal-box" style="max-width:420px;">
       <h2 id="alert-modal-title" style="color:#facc15; font-size:18px; margin-bottom:8px;">⚠️ Aviso</h2>
-      <p id="alert-modal-msg" style="font-size:13px; margin-bottom:16px;"></p>
-      <div class="row-flex" style="justify-content:flex-end;">
-        <button class="btn btn-primary" id="btn-close-alert">Entendido</button>
-      </div>
+      <p id="alert-modal-msg" style="font-size:13px; color:var(--text-main); line-height:1.5; margin-bottom:16px;"></p>
+      <div style="display:flex; justify-content:flex-end;"><button class="btn btn-primary" id="btn-close-alert">Entendido</button></div>
     </div>
   </div>
 
   <div id="steal-modal" class="modal-overlay hidden">
     <div class="modal-box">
-      <h2 style="color:var(--player-accent); font-size:18px; margin-bottom:8px;">Robar recurso al azar</h2>
+      <h2 style="color:var(--player-accent); font-size:18px; margin-bottom:6px;">Robar recurso al azar</h2>
       <div id="steal-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   </div>
@@ -307,107 +656,1019 @@
         <h2 style="color:var(--player-accent); font-size:18px;">🤝 Comercio</h2>
         <button class="btn btn-sm" id="btn-close-trade">✕</button>
       </div>
-      <div class="row-flex" style="margin-bottom:12px;">
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
         <button class="btn btn-sm active" id="tab-trade-maritime" style="flex:1; justify-content:center;">⚓ Puertos / 4:1</button>
         <button class="btn btn-sm" id="tab-trade-player" style="flex:1; justify-content:center;">👥 Con Jugador</button>
       </div>
       <div id="panel-trade-maritime">
-        <div id="port-offers-list" class="port-offers-grid"></div>
-        <select id="maritime-get" class="select-input" style="margin-top:8px;"></select>
+        <div class="option-group" style="padding:10px;"><label class="group-title">Ofertas disponibles</label><div id="port-offers-list" class="port-offers-grid"></div></div>
+        <div class="option-group" style="padding:10px; margin-top:8px;"><label class="group-title">Recurso a recibir (1)</label><select id="maritime-get" class="select-input"></select></div>
       </div>
       <div id="panel-trade-player" style="display:none;">
-        <select id="trade-target-player" class="select-input"></select>
-        <div id="trade-give-grid" class="res-trade-grid"></div>
-        <div id="trade-get-grid" class="res-trade-grid"></div>
-        <button class="btn btn-primary" id="btn-do-player-trade" style="width:100%; justify-content:center; margin-top:12px;">Ejecutar intercambio</button>
+        <div class="option-group" style="padding:10px;"><label class="group-title">Jugador</label><select id="trade-target-player" class="select-input"></select></div>
+        <div class="option-group" style="padding:10px; margin-top:8px;"><label class="group-title">Tú entregas:</label><div id="trade-give-grid" class="res-trade-grid"></div></div>
+        <div class="option-group" style="padding:10px; margin-top:8px;"><label class="group-title">Tú recibes:</label><div id="trade-get-grid" class="res-trade-grid"></div></div>
+        <button class="btn btn-primary" id="btn-do-player-trade" style="width:100%; justify-content:center; margin-top:12px;">Ejecutar intercambio con jugador</button>
       </div>
     </div>
   </div>
 
-  <!-- MENÚ COMPLETO DEL ADMIN -->
-  <div id="setup-modal" class="modal-overlay hidden">
+  <!-- MODAL DE CONFIGURACIÓN + SALA ONLINE -->
+  <div id="setup-modal" class="modal-overlay">
     <div class="setup-box">
       <div class="setup-header">
         <div>
-          <h1>⬢ Catan Personalizado (Admin)</h1>
-          <p>Configura el tablero antes de abrir la sala al cupo elegido.</p>
+          <h1>⬢ Catan Personalizado</h1>
+          <p>Multijugador en tiempo real con Firebase Realtime Database.</p>
         </div>
-        <button class="btn btn-sm" id="btn-close-setup" type="button">✕</button>
+        <span class="badge" id="online-status-modal">Local</span>
       </div>
+
+      <div class="online-bar">
+        <strong style="color:#7dd3fc; font-size:13px;">🌐 Sala Online:</strong>
+        <input type="text" id="room-code-input" class="text-input" placeholder="Código (ej. SALA-123)" maxlength="24" />
+        <button type="button" class="btn btn-sm btn-primary" id="btn-create-room">Crear sala</button>
+        <button type="button" class="btn btn-sm" id="btn-join-room">Unirse</button>
+        <button type="button" class="btn btn-sm" id="btn-leave-room">Desconectar</button>
+      </div>
+
       <div class="setup-grid">
         <div class="option-group">
           <label class="group-title">1. Cantidad de Losetas y Recursos</label>
           <div class="choice-grid" id="opt-size">
-            <button class="choice-btn selected" data-value="classic"><span class="c-title" id="size-lbl-classic">19 losetas</span></button>
-            <button class="choice-btn" data-value="hex6"><span class="c-title" id="size-lbl-hex6">30 losetas</span></button>
-            <button class="choice-btn" data-value="large"><span class="c-title" id="size-lbl-large">40 losetas</span></button>
-            <button class="choice-btn" data-value="verylarge"><span class="c-title" id="size-lbl-verylarge">51 losetas</span></button>
-            <button class="choice-btn" data-value="extreme" style="grid-column:span 2;"><span class="c-title" id="size-lbl-extreme">61 losetas</span></button>
+            <button class="choice-btn selected" data-value="classic"><span class="c-title" id="size-lbl-classic">19 losetas</span><span class="c-desc">Base 19 · 1 desierto</span></button>
+            <button class="choice-btn" data-value="hex6"><span class="c-title" id="size-lbl-hex6">30 losetas</span><span class="c-desc">Base 30 · 2 desiertos</span></button>
+            <button class="choice-btn" data-value="large"><span class="c-title" id="size-lbl-large">40 losetas</span><span class="c-desc">Base 40 · 2 desiertos</span></button>
+            <button class="choice-btn" data-value="verylarge"><span class="c-title" id="size-lbl-verylarge">51 losetas</span><span class="c-desc">Base 51 · 3 desiertos</span></button>
+            <button class="choice-btn" data-value="extreme" style="grid-column: span 2;"><span class="c-title" id="size-lbl-extreme">61 losetas</span><span class="c-desc">Base 61 · 3 desiertos</span></button>
           </div>
           <div class="slider-row">
-            <span>Desiertos: <strong id="val-deserts">1</strong></span>
+            <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Cantidad de desiertos:</span><strong id="val-deserts" style="color:var(--gold);">1</strong></div>
             <input type="range" id="rng-deserts" min="0" max="9" value="1" />
-            <small id="desert-limit-hint"></small>
+            <div id="desert-limit-hint" style="font-size:11px; color:var(--text-muted);"></div>
           </div>
           <div class="slider-row">
-            <span>Ladrones: <strong id="val-robbers">1</strong></span>
+            <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Cantidad de ladrones:</span><strong id="val-robbers" style="color:var(--gold);">1</strong></div>
             <input type="range" id="rng-robbers" min="0" max="6" value="1" />
-            <input type="color" id="rng-robber-color" value="#090d16" class="player-color-input" />
+            <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; margin-top:4px;">
+              <span>Color del ladrón:</span><input type="color" id="rng-robber-color" value="#090d16" class="player-color-input" />
+            </div>
           </div>
-          <label class="toggle-row"><input type="checkbox" id="chk-pure-random" /><span>Recursos al azar puro</span></label>
+          <label class="toggle-row"><input type="checkbox" id="chk-pure-random" /><div><span class="t-title">Recursos al azar puro</span></div></label>
           <div class="slider-row" id="slider-min-res-container" style="display:none;">
-            <span>Mínimo por recurso: <strong id="val-min-res">0</strong></span>
+            <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Mínimo por recurso:</span><strong id="val-min-res" style="color:var(--gold);">0</strong></div>
             <input type="range" id="rng-min-res" min="0" max="10" value="0" />
           </div>
-          <label class="toggle-row"><input type="checkbox" id="chk-random-numbers" /><span>Números al azar puro</span></label>
+          <label class="toggle-row"><input type="checkbox" id="chk-random-numbers" /><div><span class="t-title">Números al azar puro</span></div></label>
         </div>
 
         <div class="option-group">
           <label class="group-title">2. Forma del tablero</label>
           <div class="choice-grid" id="opt-shape">
-            <button class="choice-btn selected" data-value="classic"><span class="c-title">Clásica</span></button>
-            <button class="choice-btn" data-value="irregular"><span class="c-title">Irregular</span></button>
+            <button class="choice-btn selected" data-value="classic"><span class="c-title">Clásica</span><span class="c-desc">Patrón compacto</span></button>
+            <button class="choice-btn" data-value="irregular"><span class="c-title">Irregular</span><span class="c-desc">Orgánica / islas</span></button>
           </div>
-          <label class="toggle-row" id="row-allow-islands"><input type="checkbox" id="chk-allow-islands" /><span>Permitir islas separadas por agua</span></label>
-          <label class="toggle-row" id="row-anti-linear"><input type="checkbox" id="chk-limit-run" checked /><span>Límite máximo de losetas seguidas</span></label>
+          <label class="toggle-row" id="row-allow-islands"><input type="checkbox" id="chk-allow-islands" /><div><span class="t-title">Permitir islas separadas por agua</span></div></label>
+          <label class="toggle-row" id="row-anti-linear"><input type="checkbox" id="chk-limit-run" checked /><div><span class="t-title">Límite máximo de losetas seguidas</span></div></label>
           <div class="slider-row" id="slider-run-container">
-            <span>Máximo seguidas: <strong id="val-max-run">4</strong></span>
+            <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Máximo seguidas:</span><strong id="val-max-run" style="color:var(--gold);">4</strong></div>
             <input type="range" id="rng-max-run" min="2" max="10" value="4" />
           </div>
         </div>
 
         <div class="option-group">
-          <label class="group-title">3. Visibilidad</label>
+          <label class="group-title">3. Visibilidad y Descubrimiento</label>
           <div class="choice-grid" id="opt-visibility">
-            <button class="choice-btn selected" data-value="all"><span class="c-title">Vista Total</span></button>
-            <button class="choice-btn" data-value="facedown"><span class="c-title">Boca Abajo</span></button>
+            <button class="choice-btn selected" data-value="all"><span class="c-title">Vista Total</span><span class="c-desc">Boca arriba</span></button>
+            <button class="choice-btn" data-value="facedown"><span class="c-title">Boca Abajo</span><span class="c-desc">Se voltean al construir</span></button>
           </div>
-          <label class="toggle-row" id="row-explorer-mode" style="opacity:0.55;"><input type="checkbox" id="chk-explorer-mode" disabled /><span>Modo Descubridor</span></label>
+          <label class="toggle-row" id="row-explorer-mode" style="opacity:0.55;"><input type="checkbox" id="chk-explorer-mode" disabled /><div><span class="t-title">Modo Descubridor</span></div></label>
         </div>
 
         <div class="option-group">
-          <label class="group-title">4. Modo y Jugadores</label>
+          <label class="group-title">4. Modo y Jugadores (hasta 12)</label>
           <div class="choice-grid" id="opt-mode">
-            <button class="choice-btn selected" data-value="normal"><span class="c-title">Partida Normal</span></button>
-            <button class="choice-btn" data-value="sandbox"><span class="c-title">Modo Sandbox</span></button>
+            <button class="choice-btn selected" data-value="normal"><span class="c-title">Partida Normal</span><span class="c-desc">1–12 jugadores</span></button>
+            <button class="choice-btn" data-value="sandbox"><span class="c-title">Modo Sandbox</span><span class="c-desc">Sin costo</span></button>
           </div>
-          <div id="sandbox-options-box" style="display:none;">
-            <label class="toggle-row"><input type="checkbox" id="chk-sandbox-limited" /><span>Losetas limitadas</span></label>
-            <label class="toggle-row"><input type="checkbox" id="chk-sandbox-playable" checked /><span>Jugar Sandbox sin costo</span></label>
+          <div id="sandbox-options-box" style="display:none; margin-top:8px;">
+            <label class="toggle-row"><input type="checkbox" id="chk-sandbox-limited" /><div><span class="t-title">Losetas limitadas</span></div></label>
+            <label class="toggle-row"><input type="checkbox" id="chk-sandbox-playable" checked /><div><span class="t-title">Jugar Sandbox</span></div></label>
           </div>
-          <label class="toggle-row" id="row-prebuild"><input type="checkbox" id="chk-prebuild" /><span>Armar tablero antes de jugar</span></label>
-          <div class="slider-row">
-            <span>Jugadores requeridos en sala: <strong id="val-players">4</strong></span>
+          <label class="toggle-row" id="row-prebuild"><input type="checkbox" id="chk-prebuild" /><div><span class="t-title">Armar tablero antes</span></div></label>
+          <div id="players-count-row" class="slider-row" style="margin-top:10px;">
+            <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Número de jugadores:</span><strong id="val-players" style="color:var(--gold);">4</strong></div>
             <input type="range" id="rng-players" min="1" max="12" value="4" />
+            <div id="player-names-container" class="player-names-grid"></div>
           </div>
         </div>
       </div>
+
       <div class="setup-footer">
-        <button class="btn btn-primary" id="btn-start-game" type="button">🚀 Guardar y abrir sala de espera</button>
+        <button class="btn btn-primary" id="btn-start-game" style="padding:12px 24px; font-size:15px;">🚀 Iniciar Tablero</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./game.js"></script>
+  <!-- Firebase Realtime Database (compat SDK para un solo HTML) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyADdlyS2xwu7PW64dg4jM-L_OHwcnzAv4M",
+        authDomain: "base-intento-1.firebaseapp.com",
+        databaseURL: "https://base-intento-1-default-rtdb.firebaseio.com",
+        projectId: "base-intento-1",
+        storageBucket: "base-intento-1.firebasestorage.app",
+        messagingSenderId: "742472198405",
+        appId: "1:742472198405:web:eebe6d5d78dc0c42916f6c"
+      };
+
+      let db = null;
+      try {
+        if (window.firebase) {
+          const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
+          db = app.database();
+        }
+      } catch (e) {
+        console.warn("Firebase no inicializado:", e);
+      }
+
+      const online = {
+        roomCode: null,
+        ref: null,
+        isApplyingRemote: false,
+      };
+
+      const HEX_SIZE = 54;
+      const SQRT3 = Math.sqrt(3);
+      const MAX_SHAPE_VARIANTS = 8;
+      const EXPLORER_FULL_RADIUS = 35;
+
+      const DIRS = [
+        { q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 },
+        { q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 },
+      ];
+
+      const SIZE_PRESETS = {
+        classic:   { total: 19, deserts: 1, builderRadius: 5, counts: { wood: 4,  sheep: 4,  wheat: 4,  brick: 3,  ore: 3  } },
+        hex6:      { total: 30, deserts: 2, builderRadius: 6, counts: { wood: 6,  sheep: 6,  wheat: 6,  brick: 5,  ore: 5  } },
+        large:     { total: 40, deserts: 2, builderRadius: 7, counts: { wood: 8,  sheep: 8,  wheat: 8,  brick: 7,  ore: 7  } },
+        verylarge: { total: 51, deserts: 3, builderRadius: 8, counts: { wood: 10, sheep: 10, wheat: 10, brick: 9,  ore: 9  } },
+        extreme:   { total: 61, deserts: 3, builderRadius: 9, counts: { wood: 12, sheep: 12, wheat: 12, brick: 11, ore: 11 } },
+      };
+
+      const TERRAINS = {
+        wood:   { name: "Bosque",   color: "#2e6f40", stroke: "#1f4e2c", icon: "🌲", res: "wood" },
+        brick:  { name: "Colinas",  color: "#b85636", stroke: "#873c24", icon: "🧱", res: "brick" },
+        sheep:  { name: "Pastos",   color: "#7fb347", stroke: "#5c8531", icon: "🐑", res: "sheep" },
+        wheat:  { name: "Campos",   color: "#e2b53e", stroke: "#b38c26", icon: "🌾", res: "wheat" },
+        ore:    { name: "Montañas", color: "#6d7885", stroke: "#4c545e", icon: "⛰️", res: "ore" },
+        desert: { name: "Desierto", color: "#d6c096", stroke: "#a8936d", icon: "🏜️", res: null },
+        water:  { name: "Agua",     color: "#166ba0", stroke: "#0f517d", icon: "",   res: null },
+      };
+
+      const FISH_COLORS = ["#e0f2fe", "#fb7185", "#fde047", "#6ee7b7", "#c4b5fd", "#fdba74", "#f8fafc", "#38bdf8", "#a7f3d0"];
+      const SUGGESTED_BUILDING_NAMES = ["Puerto Dorado", "Villa Brisa", "Atalaya Real", "Roca Marina", "Faro Norte", "Valle Verde", "Bastión Sol", "Cala Perla", "Mirador", "Refugio", "Ciudadela", "Ensenada"];
+      const DIE_TERRAIN_MAP = ["", "wood", "wheat", "sheep", "brick", "ore", "desert"];
+      const RES_KEYS = ["wood", "brick", "sheep", "wheat", "ore"];
+      const RES_NAMES = { wood: "Madera", brick: "Arcilla", sheep: "Lana", wheat: "Trigo", ore: "Mineral" };
+      const RES_ICONS = { wood: "🌲", brick: "🧱", sheep: "🐑", wheat: "🌾", ore: "⛰️" };
+      const PRESET_COLORS = ["#ef4444", "#3b82f6", "#f1f5f9", "#f97316", "#22c55e", "#a855f7", "#06b6d4", "#eab308", "#ec4899", "#14b8a6", "#84cc16", "#f43f5e"];
+
+      const config = {
+        size: "classic", deserts: 1, robbers: 1, robberColor: "#090d16",
+        pureRandomResources: false, minPerResource: 0, randomNumbers: false,
+        shape: "classic", allowIslands: false, visibility: "all", explorerMode: false,
+        limitRun: true, maxRun: 4, mode: "normal", sandboxLimited: false, sandboxPlayable: true,
+        prebuild: false, playerCount: 4,
+        playerNames: Array.from({ length: 12 }, (_, i) => `Jugador ${i + 1}`),
+        playerColors: PRESET_COLORS.slice(0, 12),
+        selectedShapeVariant: 0, selectedCityAnim: "particles",
+      };
+
+      const state = {
+        tiles: new Map(), oceanTiles: new Set(), revealedOceanTiles: new Set(), ambientFish: [],
+        robberTiles: new Set(), ports: [], vertices: new Map(), edges: new Map(),
+        bagTerrains: [], bagNumbers: [], bagCounts: { wood: 0, wheat: 0, sheep: 0, brick: 0, ore: 0, desert: 0 },
+        targetTileCount: 19, discoveredCount: 0, boardFinalized: true, sandboxPlayActive: false, hasGameProgress: false,
+        isPrebuilding: false, builderMode: "select", builderSelectedKeys: new Set(),
+        builderTerrainInv: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0, desert: 0 },
+        builderNumberBag: [], sandboxBrush: "random",
+        tool: "pan", currentPlayer: 0, players: [], turnOrder: [], turnNumber: 1,
+        cam: { x: 0, y: 0, zoom: 1 }, isPanning: false, panStart: { x: 0, y: 0 },
+        phase: "setup", setupSequence: [], setupStepIdx: 0, setupSubStep: "settlement",
+        pendingSettlementKey: null, hasRolledThisTurn: false, pendingRobberMoves: 0,
+        discardQueue: [], currentDiscard: null, pendingBuildingModal: null,
+        customGridItems: new Map(), customGridTool: "cell", customGridAnchor: null, customGridHover: null,
+      };
+
+      const ambientSeaLayer = document.getElementById("ambient-sea-layer");
+      const viewportGroup = document.getElementById("viewport-group");
+      const svgDefs = document.getElementById("svg-defs");
+      const container = document.getElementById("game-container");
+      const setupModal = document.getElementById("setup-modal");
+      const actionsDropdown = document.getElementById("actions-dropdown");
+      const toastEl = document.getElementById("toast");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg; toastEl.classList.add("show");
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3400);
+      }
+
+      function showAlertModal(title, msg) {
+        document.getElementById("alert-modal-title").textContent = title;
+        document.getElementById("alert-modal-msg").textContent = msg;
+        document.getElementById("alert-modal").classList.remove("hidden");
+      }
+      document.getElementById("btn-close-alert").addEventListener("click", () => document.getElementById("alert-modal").classList.add("hidden"));
+
+      function updateOnlineBadges(text, connected) {
+        const hud = document.getElementById("online-status-hud");
+        const mod = document.getElementById("online-status-modal");
+        if (hud) { hud.textContent = text; hud.style.color = connected ? "#4ade80" : "#94a3b8"; }
+        if (mod) { mod.textContent = text; }
+      }
+
+      function serializeGameState() {
+        const roads = [], ships = [], buildings = [];
+        state.edges.forEach((e, k) => {
+          if (e.road) roads.push({ k, p: e.road.playerIdx });
+          if (e.ship) ships.push({ k, p: e.ship.playerIdx });
+        });
+        state.vertices.forEach((v, k) => {
+          if (v.building) {
+            buildings.push({
+              k,
+              playerIdx: v.building.playerIdx,
+              type: v.building.type,
+              variant: v.building.variant ?? 0,
+              name: v.building.name || "",
+              anim: v.building.anim || "none",
+              customCells: v.building.customCells ? JSON.stringify(v.building.customCells) : null,
+            });
+          }
+        });
+        return {
+          updatedAt: Date.now(),
+          config: { ...config, playerNames: config.playerNames.slice(0, 12), playerColors: config.playerColors.slice(0, 12) },
+          tiles: [...state.tiles.entries()],
+          oceanTiles: [...state.oceanTiles],
+          revealedOceanTiles: [...state.revealedOceanTiles],
+          robberTiles: [...state.robberTiles],
+          targetTileCount: state.targetTileCount,
+          discoveredCount: state.discoveredCount,
+          boardFinalized: state.boardFinalized,
+          sandboxPlayActive: state.sandboxPlayActive,
+          currentPlayer: state.currentPlayer,
+          players: state.players,
+          turnOrder: state.turnOrder,
+          turnNumber: state.turnNumber,
+          phase: state.phase,
+          setupSequence: state.setupSequence,
+          setupStepIdx: state.setupStepIdx,
+          setupSubStep: state.setupSubStep,
+          pendingSettlementKey: state.pendingSettlementKey,
+          hasRolledThisTurn: state.hasRolledThisTurn,
+          pendingRobberMoves: state.pendingRobberMoves,
+          roads, ships, buildings,
+        };
+      }
+
+      function pushStateToFirebase() {
+        if (!online.ref || online.isApplyingRemote) return;
+        online.ref.set(serializeGameState()).catch((err) => console.error("Error sync Firebase:", err));
+      }
+
+      function applyRemoteState(snapVal) {
+        if (!snapVal || !Array.isArray(snapVal.tiles)) return;
+        online.isApplyingRemote = true;
+        try {
+          if (snapVal.config) Object.assign(config, snapVal.config);
+          state.tiles = new Map(snapVal.tiles.map(([k, v]) => [k, v]));
+          state.oceanTiles = new Set(snapVal.oceanTiles || []);
+          state.revealedOceanTiles = new Set(snapVal.revealedOceanTiles || []);
+          state.robberTiles = new Set(snapVal.robberTiles || []);
+          state.targetTileCount = snapVal.targetTileCount || 19;
+          state.discoveredCount = snapVal.discoveredCount || 0;
+          state.boardFinalized = snapVal.boardFinalized ?? true;
+          state.sandboxPlayActive = snapVal.sandboxPlayActive ?? false;
+          state.players = snapVal.players || [];
+          state.turnOrder = snapVal.turnOrder || state.players.map((_, i) => i);
+          state.currentPlayer = snapVal.currentPlayer || 0;
+          state.turnNumber = snapVal.turnNumber || 1;
+          state.phase = snapVal.phase || "playing";
+          state.setupSequence = snapVal.setupSequence || [];
+          state.setupStepIdx = snapVal.setupStepIdx || 0;
+          state.setupSubStep = snapVal.setupSubStep || "settlement";
+          state.pendingSettlementKey = snapVal.pendingSettlementKey || null;
+          state.hasRolledThisTurn = snapVal.hasRolledThisTurn || false;
+          state.pendingRobberMoves = snapVal.pendingRobberMoves || 0;
+
+          rebuildGraph();
+          (snapVal.roads || []).forEach((r) => { const e = state.edges.get(r.k); if (e) e.road = { playerIdx: r.p }; });
+          (snapVal.ships || []).forEach((s) => { const e = state.edges.get(s.k); if (e) e.ship = { playerIdx: s.p }; });
+          (snapVal.buildings || []).forEach((b) => {
+            const v = state.vertices.get(b.k);
+            if (v) {
+              v.building = {
+                playerIdx: b.playerIdx,
+                type: b.type,
+                variant: b.variant ?? 0,
+                name: b.name || "",
+                anim: b.anim || "none",
+                customCells: b.customCells ? JSON.parse(b.customCells) : null,
+              };
+            }
+          });
+          computePorts();
+          updateHUD();
+          renderBoard();
+        } finally {
+          online.isApplyingRemote = false;
+        }
+      }
+
+      function connectRoom(roomCode, createIfNew) {
+        if (!db) { showAlertModal("Firebase", "No se pudo inicializar Firebase Realtime Database."); return; }
+        const code = (roomCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+        if (!code) { showAlertModal("Sala inválida", "Escribe un código de sala."); return; }
+        if (online.ref) online.ref.off();
+        online.roomCode = code;
+        online.ref = db.ref(`rooms/${code}/state`);
+        document.getElementById("room-code-input").value = code;
+        updateOnlineBadges(`Sala: ${code}`, true);
+
+        if (createIfNew) {
+          newBoard();
+          pushStateToFirebase();
+          setupModal.classList.add("hidden");
+          showToast(`Sala ${code} creada.`);
+        }
+
+        online.ref.on("value", (snap) => {
+          const val = snap.val();
+          if (val) {
+            applyRemoteState(val);
+            setupModal.classList.add("hidden");
+          } else if (!createIfNew) {
+            showToast(`Sala ${code} no encontrada; crea una nueva.`);
+          }
+        });
+      }
+
+      document.getElementById("btn-create-room").addEventListener("click", () => {
+        const inp = document.getElementById("room-code-input");
+        const code = inp.value.trim() || `SALA-${Math.floor(1000 + Math.random() * 9000)}`;
+        connectRoom(code, true);
+      });
+      document.getElementById("btn-join-room").addEventListener("click", () => {
+        connectRoom(document.getElementById("room-code-input").value, false);
+      });
+      document.getElementById("btn-leave-room").addEventListener("click", () => {
+        if (online.ref) online.ref.off();
+        online.ref = null; online.roomCode = null;
+        updateOnlineBadges("Local", false);
+        showToast("Desconectado de la sala.");
+      });
+
+      const keyQR = (q, r) => `${q},${r}`;
+      function parseQR(k) { const [q, r] = k.split(",").map(Number); return { q, r }; }
+      function hexToPixel(q, r) { return { x: HEX_SIZE * SQRT3 * (q + r / 2), y: HEX_SIZE * 1.5 * r }; }
+      function pixelToHex(x, y) {
+        const q = ((SQRT3 / 3) * x - (1 / 3) * y) / HEX_SIZE, r = ((2 / 3) * y) / HEX_SIZE;
+        let rq = Math.round(q), rr = Math.round(r), rs = Math.round(-q - r);
+        const dq = Math.abs(rq - q), dr = Math.abs(rr - r), ds = Math.abs(rs - (-q - r));
+        if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
+        return { q: rq, r: rr };
+      }
+      function hexCorners(q, r) {
+        const c = hexToPixel(q, r), pts = [];
+        for (let i = 0; i < 6; i++) { const a = (Math.PI / 180) * (60 * i - 30); pts.push({ x: c.x + HEX_SIZE * Math.cos(a), y: c.y + HEX_SIZE * Math.sin(a) }); }
+        return pts;
+      }
+      const roundCoord = (n) => Math.round(n * 10) / 10;
+      const vKey = (x, y) => `${roundCoord(x)},${roundCoord(y)}`;
+      const eKey = (k1, k2) => (k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`);
+
+      function applyPlayerTheme() {
+        const p = state.players[state.currentPlayer]; if (!p) return;
+        const hex = p.color.replace("#", ""), num = parseInt(hex, 16);
+        const r = (num >> 16) & 255, g = (num >> 8) & 255, b = num & 255;
+        const root = document.documentElement.style;
+        root.setProperty("--player-accent", p.color);
+        root.setProperty("--player-tint", `rgba(${r}, ${g}, ${b}, 0.22)`);
+        root.setProperty("--panel-border", `rgba(${r}, ${g}, ${b}, 0.55)`);
+      }
+
+      const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const probabilityDots = (num) => (num ? 6 - Math.abs(7 - num) : 0);
+      const getMaxAllowedDeserts = (total) => Math.floor(total / 2);
+      function getEffectiveTileTotalForSize(sizeKey) {
+        const preset = SIZE_PRESETS[sizeKey] || SIZE_PRESETS.classic;
+        const clamped = Math.max(0, Math.min(getMaxAllowedDeserts(preset.total), config.deserts));
+        return Math.max(5, preset.total - Math.max(0, config.deserts - clamped));
+      }
+      const getEffectiveTileTotal = () => getEffectiveTileTotalForSize(config.size);
+      const drawRandomNumber = () => [2, 3, 4, 5, 6, 8, 9, 10, 11, 12][Math.floor(Math.random() * 10)];
+
+      function countRevealedLandTiles() {
+        let cnt = 0;
+        state.tiles.forEach((t) => { if (!t.isBuilderSlot && !t.isFogFrontier && !t.isInvisibleSetup && t.revealed && t.terrain && t.terrain !== "water") cnt++; });
+        return cnt;
+      }
+
+      function buildResourceBags(totalTiles, desertCount) {
+        const preset = SIZE_PRESETS[config.size] || SIZE_PRESETS.classic;
+        const clampedDeserts = Math.max(0, Math.min(getMaxAllowedDeserts(preset.total), desertCount));
+        const landNeeded = Math.max(0, totalTiles - clampedDeserts);
+        const counts = { wood: 0, wheat: 0, sheep: 0, brick: 0, ore: 0, desert: clampedDeserts };
+        if (config.pureRandomResources) {
+          const minEach = Math.max(0, Math.min(Math.floor(landNeeded / 5), config.minPerResource));
+          RES_KEYS.forEach((rk) => { counts[rk] = minEach; });
+          for (let i = 0; i < landNeeded - minEach * 5; i++) counts[RES_KEYS[Math.floor(Math.random() * RES_KEYS.length)]]++;
+        } else {
+          const pool = []; for (const [res, cnt] of Object.entries(preset.counts)) for (let i = 0; i < cnt; i++) pool.push(res);
+          const sp = shuffle(pool); for (let i = 0; i < landNeeded; i++) counts[sp[i % sp.length]]++;
+        }
+        const terrains = []; Object.entries(counts).forEach(([t, cnt]) => { for (let i = 0; i < cnt; i++) terrains.push(t); });
+        const baseNums = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+        const numbers = []; for (let i = 0; i < landNeeded; i++) numbers.push(config.randomNumbers ? drawRandomNumber() : baseNums[i % baseNums.length]);
+        return { terrains: shuffle(terrains), numbers: shuffle(numbers), counts };
+      }
+
+      function initBuilderInventories(totalTiles) { const bags = buildResourceBags(totalTiles, config.deserts); state.builderTerrainInv = { ...bags.counts }; state.builderNumberBag = [...bags.numbers]; }
+      const rollDie6 = () => 1 + Math.floor(Math.random() * 6);
+      function consumeTerrainFromBag(terrain) { if ((state.bagCounts[terrain] || 0) > 0) { state.bagCounts[terrain]--; const i = state.bagTerrains.indexOf(terrain); if (i !== -1) state.bagTerrains.splice(i, 1); } }
+      function findNextAvailableByNumber(startNum, allowDesert = true) {
+        for (let o = 0; o < 6; o++) { const n = ((startNum - 1 + o) % 6) + 1; if (!allowDesert && n === 6) continue; const t = DIE_TERRAIN_MAP[n]; if ((state.bagCounts[t] || 0) > 0) return t; }
+        return null;
+      }
+      function drawTileDataBasicProb(forceResource = false, seaProbDenominator = null) {
+        if (forceResource) {
+          let chosen = null;
+          for (let tries = 0; tries < 20; tries++) { const d = rollDie6(); if (d === 6) continue; const t = DIE_TERRAIN_MAP[d]; if ((state.bagCounts[t] || 0) > 0) { chosen = t; break; } }
+          if (!chosen) chosen = findNextAvailableByNumber(1, false) || RES_KEYS[Math.floor(Math.random() * RES_KEYS.length)];
+          consumeTerrainFromBag(chosen);
+          return { terrain: chosen, number: config.randomNumbers ? drawRandomNumber() : (state.bagNumbers.pop() ?? drawRandomNumber()) };
+        }
+        if (seaProbDenominator !== null && seaProbDenominator >= 1 && Math.random() < 1 / seaProbDenominator) return { terrain: "water", number: null };
+        const d1 = rollDie6(), d2 = rollDie6();
+        if (seaProbDenominator === null && d1 === d2) return { terrain: "water", number: null };
+        const terrain = findNextAvailableByNumber(Math.min(d1, d2), (state.bagCounts.desert || 0) > 0) || findNextAvailableByNumber(1, true) || RES_KEYS[Math.floor(Math.random() * RES_KEYS.length)];
+        consumeTerrainFromBag(terrain);
+        return { terrain, number: (terrain !== "desert" && terrain !== "water") ? (config.randomNumbers ? drawRandomNumber() : (state.bagNumbers.pop() ?? drawRandomNumber())) : null };
+      }
+      function drawTileDataFromBag() {
+        const terrain = state.bagTerrains.pop() || RES_KEYS[Math.floor(Math.random() * RES_KEYS.length)];
+        if (state.bagCounts[terrain] > 0) state.bagCounts[terrain]--;
+        return { terrain, number: (terrain !== "desert" && terrain !== "water") ? (config.randomNumbers ? drawRandomNumber() : (state.bagNumbers.pop() ?? drawRandomNumber())) : null };
+      }
+      const isExplorerDiscoveryMode = () => config.mode === "normal" && config.visibility === "facedown" && config.explorerMode && !state.boardFinalized;
+      const isExplorerInitialHouseFree = () => isExplorerDiscoveryMode() && state.phase === "setup" && state.setupSubStep === "settlement";
+
+      function exceedsMaxRun(occupiedSet, q, r, maxRun) {
+        if (!config.limitRun) return false;
+        for (const [d1, d2] of [[DIRS[0], DIRS[3]], [DIRS[1], DIRS[4]], [DIRS[2], DIRS[5]]]) {
+          let run = 1;
+          for (const d of [d1, d2]) { let cq = q + d.q, cr = r + d.r; while (occupiedSet.has(keyQR(cq, cr))) { run++; cq += d.q; cr += d.r; } }
+          if (run > maxRun) return true;
+        }
+        return false;
+      }
+      function hexRing(radius) {
+        const coords = [];
+        for (let q = -radius; q <= radius; q++) { const r1 = Math.max(-radius, -q - radius), r2 = Math.min(radius, -q + radius); for (let r = r1; r <= r2; r++) coords.push({ q, r }); }
+        return coords;
+      }
+      function generateHex6ClassicCoords() {
+        const rows = [{ r: -3, qMin: 0, qMax: 2 }, { r: -2, qMin: -1, qMax: 2 }, { r: -1, qMin: -1, qMax: 3 }, { r: 0, qMin: -2, qMax: 3 }, { r: 1, qMin: -2, qMax: 2 }, { r: 2, qMin: -2, qMax: 1 }, { r: 3, qMin: -3, qMax: -1 }];
+        const coords = []; rows.forEach((row) => { for (let q = row.qMin; q <= row.qMax; q++) coords.push({ q, r: row.r }); }); return coords;
+      }
+      function generateClassicCoords(targetCount) {
+        if (config.size === "hex6" && targetCount === 30) return generateHex6ClassicCoords();
+        let radius = 0; while (1 + 3 * radius * (radius + 1) < targetCount) radius++;
+        return hexRing(radius).sort((a, b) => { const pa = hexToPixel(a.q, a.r), pb = hexToPixel(b.q, b.r), da = pa.x * pa.x + pa.y * pa.y, db = pb.x * pb.x + pb.y * pb.y; return Math.abs(da - db) > 1e-3 ? da - db : Math.atan2(pa.y, pa.x) - Math.atan2(pb.y, pb.x); }).slice(0, targetCount);
+      }
+      function generateIrregularCoords(targetCount) {
+        const occupied = new Set(), coords = [];
+        const add = (q, r) => { const k = keyQR(q, r); if (!occupied.has(k)) { occupied.add(k); coords.push({ q, r }); } };
+        const seeds = config.allowIslands && targetCount >= 12 ? [{ q: 0, r: 0 }, { q: 5, r: -2 }, { q: -4, r: 5 }] : [{ q: 0, r: 0 }];
+        seeds.forEach((s) => { if (coords.length < targetCount) add(s.q, s.r); });
+        let safety = 0;
+        while (coords.length < targetCount && safety < 6000) {
+          safety++; const base = coords[Math.floor(Math.random() * coords.length)];
+          for (const d of shuffle(DIRS)) { const nq = base.q + d.q, nr = base.r + d.r; if (!occupied.has(keyQR(nq, nr)) && (!config.limitRun || !exceedsMaxRun(occupied, nq, nr, config.maxRun))) { add(nq, nr); break; } }
+        }
+        return coords;
+      }
+
+      function placeInitialRobbers() {
+        state.robberTiles = new Set(); const candidates = [];
+        state.tiles.forEach((t, k) => { if (!t.isFogFrontier && !t.isInvisibleSetup && t.terrain && t.terrain !== "water") candidates.push({ key: k, isDesert: t.terrain === "desert" }); });
+        candidates.sort((a, b) => (b.isDesert ? 1 : 0) - (a.isDesert ? 1 : 0));
+        for (let i = 0; i < Math.min(config.robbers, candidates.length); i++) state.robberTiles.add(candidates[i].key);
+      }
+
+      function generateAmbientFish() {
+        const count = 8 + Math.floor(Math.random() * 11);
+        state.ambientFish = Array.from({ length: count }, (_, i) => ({ id: i, xPct: 16 + Math.random() * 68, yPct: 16 + Math.random() * 68, dir: i % 2 === 0 ? "r" : "l", color: FISH_COLORS[i % FISH_COLORS.length], delay: -(Math.random() * 11).toFixed(2), scale: 0.8 + Math.random() * 0.6 }));
+      }
+
+      const TOOL_LABELS = { pan: "Mover", settlement: "Poblado", city: "Ciudad", road: "Camino", ship: "Barco", robber: "Ladrón" };
+      function setActiveTool(toolName) {
+        state.tool = toolName;
+        document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tool") === toolName));
+        document.getElementById("active-tool-badge").textContent = `Herramienta: ${TOOL_LABELS[toolName] || toolName}`;
+        container.classList.toggle("tool-active", state.tool !== "pan"); actionsDropdown.classList.remove("open");
+      }
+      const isSandboxPlayableMode = () => config.mode === "sandbox" && (config.sandboxPlayable || state.sandboxPlayActive);
+
+      function initPlayers() {
+        const count = config.mode === "sandbox" && !isSandboxPlayableMode() ? 1 : config.playerCount;
+        state.players = [];
+        for (let i = 0; i < count; i++) {
+          const customName = (config.playerNames[i] || "").trim();
+          state.players.push({ id: i, name: customName || `Jugador ${i + 1}`, color: config.playerColors[i] || PRESET_COLORS[i % PRESET_COLORS.length], resources: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 }, vp: 0 });
+        }
+        state.turnOrder = state.players.map((_, i) => i); state.turnNumber = 1; state.hasRolledThisTurn = false; state.pendingRobberMoves = 0;
+        if (config.mode === "sandbox" && !isSandboxPlayableMode()) { state.currentPlayer = 0; state.phase = "sandbox"; }
+        else if (count === 1) { state.currentPlayer = 0; state.phase = "playing"; state.hasRolledThisTurn = isSandboxPlayableMode(); }
+        else { state.setupSequence = [...state.turnOrder, ...[...state.turnOrder].reverse()]; state.setupStepIdx = 0; state.currentPlayer = state.setupSequence[0]; state.setupSubStep = "settlement"; state.pendingSettlementKey = null; state.phase = "setup"; }
+        applyPlayerTheme();
+      }
+
+      function rebuildGraph() {
+        const prevBuildings = new Map(), prevRoads = new Map(), prevShips = new Map();
+        state.vertices.forEach((v, k) => { if (v.building) prevBuildings.set(k, v.building); });
+        state.edges.forEach((e, k) => { if (e.road) prevRoads.set(k, e.road); if (e.ship) prevShips.set(k, e.ship); });
+        state.vertices = new Map(); state.edges = new Map();
+        const registerHex = (q, r, tk, isOcean) => {
+          const cKeys = hexCorners(q, r).map((c) => {
+            const k = vKey(c.x, c.y);
+            if (!state.vertices.has(k)) state.vertices.set(k, { key: k, x: c.x, y: c.y, hexKeys: [], oceanKeys: [], building: prevBuildings.get(k) || null });
+            const v = state.vertices.get(k);
+            if (isOcean) { if (!v.oceanKeys.includes(tk)) v.oceanKeys.push(tk); } else { if (!v.hexKeys.includes(tk)) v.hexKeys.push(tk); }
+            return k;
+          });
+          for (let i = 0; i < 6; i++) {
+            const k1 = cKeys[i], k2 = cKeys[(i + 1) % 6], ek = eKey(k1, k2);
+            if (!state.edges.has(ek)) { const v1 = state.vertices.get(k1), v2 = state.vertices.get(k2); state.edges.set(ek, { key: ek, v1: k1, v2: k2, x1: v1.x, y1: v1.y, x2: v2.x, y2: v2.y, hexKeys: [], oceanKeys: [], road: prevRoads.get(ek) || null, ship: prevShips.get(ek) || null }); }
+            const e = state.edges.get(ek);
+            if (isOcean) { if (!e.oceanKeys.includes(tk)) e.oceanKeys.push(tk); } else { if (!e.hexKeys.includes(tk)) e.hexKeys.push(tk); }
+          }
+        };
+        state.tiles.forEach((tile, tk) => { if (!tile.isBuilderSlot || state.builderSelectedKeys.has(tk)) registerHex(tile.q, tile.r, tk, tile.terrain === "water"); });
+        if (isExplorerDiscoveryMode()) state.oceanTiles.forEach((ok) => { const { q, r } = parseQR(ok); registerHex(q, r, ok, true); });
+      }
+
+      const isSeaOrCoastalEdge = (e) => e.hexKeys.length < 2 || e.oceanKeys.length > 0;
+      const isCoastalVertex = (v) => v.hexKeys.length > 0 && (v.hexKeys.length < 3 || v.oceanKeys.length > 0);
+      const isEdgeBlockedByPirate = (e) => e.oceanKeys.some((ok) => state.robberTiles.has(ok));
+      function hasLandHex(v) { if (isExplorerInitialHouseFree()) return true; return v.hexKeys.some((hk) => { const t = state.tiles.get(hk); return t && !t.isBuilderSlot && !t.isFogFrontier && !t.isInvisibleSetup && t.terrain && t.terrain !== "water"; }); }
+
+      function computePorts() {
+        state.ports = [];
+        if (!state.boardFinalized || state.isPrebuilding || (config.mode === "sandbox" && !isSandboxPlayableMode())) return;
+        const coastalEdges = []; state.edges.forEach((e) => { if (e.hexKeys.length === 1) coastalEdges.push(e); });
+        const step = Math.max(4, Math.floor(coastalEdges.length / Math.max(6, Math.round(state.targetTileCount * 0.35))));
+        const portTypes = shuffle([{ type: "3:1", label: "3:1 ?" }, { type: "3:1", label: "3:1 ?" }, { type: "3:1", label: "3:1 ?" }, { type: "3:1", label: "3:1 ?" }, { type: "wood", label: "2:1 🌲" }, { type: "brick", label: "2:1 🧱" }, { type: "sheep", label: "2:1 🐑" }, { type: "wheat", label: "2:1 🌾" }, { type: "ore", label: "2:1 ⛰️" }]);
+        let pIdx = 0;
+        for (let i = 0; i < coastalEdges.length; i += step) {
+          const e = coastalEdges[i], landTile = state.tiles.get(e.hexKeys[0]);
+          if (!landTile || landTile.terrain === "water") continue;
+          const tc = hexToPixel(landTile.q, landTile.r), mx = (e.x1 + e.x2) / 2, my = (e.y1 + e.y2) / 2, dx = mx - tc.x, dy = my - tc.y, len = Math.hypot(dx, dy) || 1;
+          const pt = portTypes[pIdx++ % portTypes.length];
+          state.ports.push({ edgeKey: e.key, v1: e.v1, v2: e.v2, mx, my, px: mx + (dx / len) * 24, py: my + (dy / len) * 24, label: pt.label, type: pt.type });
+        }
+      }
+
+      function addFogFrontiersAround(q, r) { if (!state.boardFinalized) for (const d of DIRS) { const nq = q + d.q, nr = r + d.r, nk = keyQR(nq, nr); if (!state.tiles.has(nk)) state.tiles.set(nk, { q: nq, r: nr, terrain: null, number: null, revealed: false, isFogFrontier: true, isInvisibleSetup: false }); } }
+      function expandInvisibleSetupArea(centerQ = 0, centerR = 0, radius = EXPLORER_FULL_RADIUS) { if (!state.boardFinalized) for (const c of hexRing(radius)) { const q = centerQ + c.q, r = centerR + c.r, k = keyQR(q, r); if (!state.tiles.has(k)) state.tiles.set(k, { q, r, terrain: null, number: null, revealed: false, isFogFrontier: false, isInvisibleSetup: true }); } }
+
+      function newBoard() {
+        state.tiles = new Map(); state.oceanTiles = new Set(); state.revealedOceanTiles = new Set(); state.robberTiles = new Set(); state.ports = []; state.vertices = new Map(); state.edges = new Map();
+        state.sandboxPlayActive = false; state.hasGameProgress = false; generateAmbientFish();
+        state.targetTileCount = getEffectiveTileTotal();
+        const bags = buildResourceBags(state.targetTileCount, config.deserts);
+        state.bagTerrains = bags.terrains; state.bagNumbers = bags.numbers; state.bagCounts = { ...bags.counts };
+        initPlayers();
+        const isExplorer = config.visibility === "facedown" && config.explorerMode;
+        state.isPrebuilding = config.mode === "normal" && config.prebuild && !isExplorer;
+        if (config.mode === "sandbox") {
+          state.isPrebuilding = false; state.boardFinalized = false; state.discoveredCount = 0;
+          if (config.sandboxPlayable) {
+            generateClassicCoords(state.targetTileCount).forEach((c) => { const data = drawTileDataFromBag(); state.tiles.set(keyQR(c.q, c.r), { q: c.q, r: c.r, terrain: data.terrain, number: data.number, revealed: true }); });
+            state.discoveredCount = countRevealedLandTiles(); state.boardFinalized = true; placeInitialRobbers(); rebuildGraph(); computePorts();
+          }
+        } else if (state.isPrebuilding) {
+          state.boardFinalized = false; state.builderMode = "select"; state.builderSelectedKeys = new Set(); initBuilderInventories(state.targetTileCount);
+          hexRing((SIZE_PRESETS[config.size] || SIZE_PRESETS.classic).builderRadius).forEach((c) => state.tiles.set(keyQR(c.q, c.r), { q: c.q, r: c.r, terrain: null, number: null, revealed: true, isBuilderSlot: true }));
+        } else if (isExplorer) {
+          state.boardFinalized = false; expandInvisibleSetupArea(0, 0, EXPLORER_FULL_RADIUS); rebuildGraph();
+        } else {
+          state.boardFinalized = true;
+          const coords = config.shape === "classic" ? generateClassicCoords(state.targetTileCount) : generateIrregularCoords(state.targetTileCount);
+          coords.forEach((c) => { const data = drawTileDataFromBag(); state.tiles.set(keyQR(c.q, c.r), { q: c.q, r: c.r, terrain: data.terrain, number: data.number, revealed: config.visibility === "all" }); });
+          state.discoveredCount = config.visibility === "all" ? countRevealedLandTiles() : 0; placeInitialRobbers(); rebuildGraph(); computePorts();
+        }
+        setActiveTool(state.phase === "setup" ? "settlement" : "pan"); centerCamera(); updateHUD(); renderBoard();
+      }
+
+      const getAdjacentVertexKeys = (vKeyStr) => { const adj = []; state.edges.forEach((e) => { if (e.v1 === vKeyStr) adj.push(e.v2); else if (e.v2 === vKeyStr) adj.push(e.v1); }); return adj; };
+      const violatesDistanceRule = (vKeyStr) => getAdjacentVertexKeys(vKeyStr).some((nk) => state.vertices.get(nk)?.building !== null);
+      function hasPlayerRouteAtVertex(vKeyStr, playerIdx) { for (const e of state.edges.values()) if ((e.v1 === vKeyStr || e.v2 === vKeyStr) && (e.road?.playerIdx === playerIdx || e.ship?.playerIdx === playerIdx)) return true; return false; }
+      function countConnectedShipChain(startEdge, playerIdx) {
+        const visited = new Set([startEdge.key]), queue = [startEdge];
+        while (queue.length > 0) { const cur = queue.shift(); for (const other of state.edges.values()) if (!visited.has(other.key) && other.ship?.playerIdx === playerIdx && (other.v1 === cur.v1 || other.v1 === cur.v2 || other.v2 === cur.v1 || other.v2 === cur.v2)) { visited.add(other.key); queue.push(other); } }
+        return visited.size;
+      }
+      function canPlaceRoadAtEdge(e, playerIdx) {
+        if (e.hexKeys.length === 0) return false;
+        const v1 = state.vertices.get(e.v1), v2 = state.vertices.get(e.v2);
+        if (v1?.building?.playerIdx === playerIdx || v2?.building?.playerIdx === playerIdx) return true;
+        for (const other of state.edges.values()) if (other.key !== e.key && other.road?.playerIdx === playerIdx && (other.v1 === e.v1 || other.v1 === e.v2 || other.v2 === e.v1 || other.v2 === e.v2)) return true;
+        return false;
+      }
+      function canPlaceShipAtEdge(e, playerIdx) {
+        if (!isSeaOrCoastalEdge(e) || isEdgeBlockedByPirate(e)) return false;
+        const v1 = state.vertices.get(e.v1), v2 = state.vertices.get(e.v2);
+        if (v1?.building?.playerIdx === playerIdx || v2?.building?.playerIdx === playerIdx) return true;
+        for (const other of state.edges.values()) if (other.key !== e.key && other.ship?.playerIdx === playerIdx && (other.v1 === e.v1 || other.v1 === e.v2 || other.v2 === e.v1 || other.v2 === e.v2)) return true;
+        return false;
+      }
+
+      function checkActionAvailability() {
+        const p = state.players[state.currentPlayer]; if (!p || (config.mode === "sandbox" && !isSandboxPlayableMode())) return {};
+        if (state.phase === "setup") { const pendV = state.pendingSettlementKey ? state.vertices.get(state.pendingSettlementKey) : null; return { settlement: state.setupSubStep === "settlement", city: false, road: state.setupSubStep === "road", ship: state.setupSubStep === "road" && pendV ? isCoastalVertex(pendV) : false, trade: false }; }
+        if (state.phase !== "playing" || !state.hasRolledThisTurn || state.pendingRobberMoves > 0 || state.currentDiscard) return { settlement: false, city: false, road: false, ship: false, trade: false };
+        if (isSandboxPlayableMode()) return { settlement: true, city: true, road: true, ship: true, trade: true };
+        return {
+          settlement: p.resources.wood >= 1 && p.resources.brick >= 1 && p.resources.sheep >= 1 && p.resources.wheat >= 1 && [...state.vertices.values()].some((v) => !v.building && hasLandHex(v) && !violatesDistanceRule(v.key) && hasPlayerRouteAtVertex(v.key, state.currentPlayer)),
+          city: p.resources.wheat >= 2 && p.resources.ore >= 3 && [...state.vertices.values()].some((v) => v.building?.type === "settlement" && v.building.playerIdx === state.currentPlayer),
+          road: p.resources.wood >= 1 && p.resources.brick >= 1 && [...state.edges.values()].some((e) => !e.road && !e.ship && canPlaceRoadAtEdge(e, state.currentPlayer)),
+          ship: p.resources.wood >= 1 && p.resources.sheep >= 1 && [...state.edges.values()].some((e) => !e.road && !e.ship && canPlaceShipAtEdge(e, state.currentPlayer)),
+          trade: true,
+        };
+      }
+
+      function rebuildLimitsAndRevealAdjacent(hexKeys, oceanKeys = [], isSetupHouse = false, shipChainCount = null) {
+        if (state.boardFinalized) {
+          hexKeys.forEach((hk) => { const t = state.tiles.get(hk); if (t && !t.revealed && !t.isFogFrontier && !t.isInvisibleSetup) { t.revealed = true; t.justRevealed = true; } });
+          state.discoveredCount = countRevealedLandTiles(); updateHUD(); return;
+        }
+        if (!isExplorerDiscoveryMode()) return;
+        rebuildGraph();
+        oceanKeys.forEach((ok) => state.revealedOceanTiles.add(ok));
+        hexKeys.forEach((hk) => { const t = state.tiles.get(hk); if (t) { expandInvisibleSetupArea(t.q, t.r, EXPLORER_FULL_RADIUS); addFogFrontiersAround(t.q, t.r); } });
+        rebuildGraph();
+        let currentLand = countRevealedLandTiles(), remaining = Math.max(0, state.targetTileCount - currentLand);
+        for (let i = 0; i < hexKeys.length; i++) {
+          const tile = state.tiles.get(hexKeys[i]); if (!tile) continue;
+          if (tile.isFogFrontier || tile.isInvisibleSetup) {
+            if (remaining <= 0) { tile.terrain = "water"; tile.number = null; tile.isFogFrontier = false; tile.isInvisibleSetup = false; tile.revealed = true; state.oceanTiles.add(hexKeys[i]); continue; }
+            const data = drawTileDataBasicProb(isSetupHouse && i === 0, shipChainCount);
+            tile.terrain = data.terrain; tile.number = data.number; tile.isFogFrontier = false; tile.isInvisibleSetup = false; tile.revealed = true; tile.justRevealed = true;
+            if (data.terrain === "water") state.oceanTiles.add(hexKeys[i]); else { currentLand++; remaining = Math.max(0, state.targetTileCount - currentLand); }
+            expandInvisibleSetupArea(tile.q, tile.r, EXPLORER_FULL_RADIUS); addFogFrontiersAround(tile.q, tile.r);
+          }
+        }
+        state.discoveredCount = countRevealedLandTiles();
+        if (state.discoveredCount >= state.targetTileCount && !state.boardFinalized) {
+          state.boardFinalized = true; state.oceanTiles.clear();
+          state.tiles.forEach((t, tk) => { if (t.terrain === "water" || t.isFogFrontier || t.isInvisibleSetup) state.tiles.delete(tk); });
+          rebuildGraph(); computePorts();
+        } else rebuildGraph();
+        updateHUD();
+      }
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      function el(tag, attrs = {}) { const node = document.createElementNS(SVG_NS, tag); for (const [k, val] of Object.entries(attrs)) node.setAttribute(k, val); return node; }
+
+      function buildHouseShapeElement(color, x, y, variantIdx) {
+        const v = ((variantIdx % MAX_SHAPE_VARIANTS) + MAX_SHAPE_VARIANTS) % MAX_SHAPE_VARIANTS;
+        const g = el("g", { transform: `translate(${x}, ${y}) scale(1.26)` });
+        const attrs = { fill: color, stroke: "#0f172a", "stroke-width": 2.2, "stroke-linejoin": "round" };
+        if (v === 0) g.appendChild(el("polygon", { ...attrs, points: "0,-12 11,-2 11,10 -11,10 -11,-2" }));
+        else if (v === 1) g.appendChild(el("polygon", { ...attrs, points: "0,-12 11.5,8 -11.5,8" }));
+        else if (v === 2) g.appendChild(el("rect", { ...attrs, x: -10, y: -10, width: 20, height: 20, rx: 2 }));
+        else if (v === 3) g.appendChild(el("circle", { ...attrs, cx: 0, cy: 0, r: 10.5 }));
+        else if (v === 4) g.appendChild(el("polygon", { ...attrs, points: "0,-12 12,0 0,12 -12,0" }));
+        else if (v === 5) g.appendChild(el("polygon", { ...attrs, points: "0,-13 3.5,-3.5 13,0 3.5,3.5 0,13 -3.5,3.5 -13,0 -3.5,-3.5" }));
+        else if (v === 6) g.appendChild(el("polygon", { ...attrs, points: "-11,8 0,-12 11,8 0,3.5" }));
+        else g.appendChild(el("path", { d: "M -8,10 L -8,-1 L 8,-1 L 8,10 Z M 0,-14 L 13,-1 L -13,-1 Z", fill: color, stroke: "#0f172a", "stroke-width": 1.8 }));
+        return g;
+      }
+
+      function buildCityShapeElement(color, x, y, variantIdx, animType = "particles") {
+        const v = ((variantIdx % MAX_SHAPE_VARIANTS) + MAX_SHAPE_VARIANTS) % MAX_SHAPE_VARIANTS;
+        const outerG = el("g", { transform: `translate(${x}, ${y}) scale(1.66)` });
+        const g = el("g");
+        const attrs = { fill: color, stroke: "#0f172a", "stroke-width": 2.2, "stroke-linejoin": "round" };
+        if (v === 0) g.appendChild(el("polygon", { ...attrs, points: "-12,11 -12,-7 -6,-15 0,-7 0,0 12,0 12,11" }));
+        else if (v === 1) { g.appendChild(el("polygon", { ...attrs, points: "0,-17 6.5,-5 -6.5,-5" })); g.appendChild(el("polygon", { ...attrs, points: "-6.5,-4 0,8 -13,8" })); g.appendChild(el("polygon", { ...attrs, points: "6.5,-4 13,8 0,8" })); }
+        else if (v === 2) g.appendChild(el("path", { d: "M -13,-13 H 13 V 13 H -13 Z M -6.5,-6.5 V 6.5 H 6.5 V -6.5 Z", "fill-rule": "evenodd", fill: color, stroke: "#0f172a", "stroke-width": 2.0 }));
+        else if (v === 3) g.appendChild(el("circle", { ...attrs, cx: 0, cy: 0, r: 10.5 }));
+        else if (v === 4) g.appendChild(el("polygon", { ...attrs, points: "0,-20 10.5,0 0,20 -10.5,0" }));
+        else if (v === 5) g.appendChild(el("polygon", { ...attrs, points: "0,-13 3.8,-4 13.5,-4 5.7,2 8.7,11.5 0,5.8 -8.7,11.5 -5.7,2 -13.5,-4 -3.8,-4" }));
+        else if (v === 6) g.appendChild(el("polygon", { ...attrs, points: "0,-18 11,10 4,6 0,13 -4,6 -11,10" }));
+        else g.appendChild(el("rect", { ...attrs, x: -8, y: -14, width: 16, height: 28, rx: 2 }));
+        if (animType === "pulse") g.appendChild(el("animateTransform", { attributeName: "transform", type: "scale", values: "1;1.15;1", dur: "1.6s", repeatCount: "indefinite" }));
+        else if (animType === "float") g.appendChild(el("animateTransform", { attributeName: "transform", type: "translate", values: "0 0;0 -5;0 0", dur: "2s", repeatCount: "indefinite" }));
+        outerG.appendChild(g);
+        return outerG;
+      }
+
+      function shapeCellPath(shapeType, x, y, s) {
+        if (shapeType === "cell") return `M${x},${y} h${s} v${s} h-${s} Z`;
+        if (shapeType === "circle") { const cx = x + s / 2, cy = y + s / 2, r = s * 0.48; return `M${cx - r},${cy} a${r},${r} 0 1,0 ${r * 2},0 a${r},${r} 0 1,0 ${-r * 2},0 Z`; }
+        return `M${x},${y} h${s} v${s} h-${s} Z`;
+      }
+      function buildCustomShapeElement(items, color, x, y, scale, animType, isCity) {
+        const outerG = el("g", { transform: `translate(${x}, ${y}) scale(${scale})` });
+        const d = items.map(([ck, st]) => { const [gx, gy] = ck.split(",").map(Number); return shapeCellPath(st, gx * 5.4 - 18, gy * 5.4 - 18, 5.4); }).join(" ");
+        outerG.appendChild(el("path", { d, fill: color, stroke: "#0f172a", "stroke-width": 2.2 }));
+        return outerG;
+      }
+
+      function renderQuickShapeBar() {
+        const bar = document.getElementById("quick-shape-bar"); bar.innerHTML = "";
+        for (let i = 0; i < MAX_SHAPE_VARIANTS; i++) {
+          const b = document.createElement("button"); b.className = "shape-variant-btn" + (config.selectedShapeVariant === i ? " selected" : "");
+          b.textContent = String(i + 1); b.addEventListener("click", () => { config.selectedShapeVariant = i; renderQuickShapeBar(); }); bar.appendChild(b);
+        }
+      }
+
+      function openPlaceBuildingModal(vKeyStr, type, forceCustomOnly = false) {
+        const v = state.vertices.get(vKeyStr); if (!v) return;
+        const p = state.players[state.currentPlayer];
+        state.pendingBuildingModal = { vKeyStr, type, mode: forceCustomOnly ? "custom" : "preset", variant: (v.building?.variant ?? config.selectedShapeVariant) % MAX_SHAPE_VARIANTS, anim: config.selectedCityAnim };
+        document.getElementById("place-building-title").textContent = type === "city" ? `🏰 Ciudad (${p.name})` : `🏠 Poblado (${p.name})`;
+        document.getElementById("city-anim-group").style.display = type === "city" ? "block" : "none";
+        document.getElementById("building-name-input").value = v.building?.name || `${SUGGESTED_BUILDING_NAMES[state.vertices.size % SUGGESTED_BUILDING_NAMES.length]} #${Math.floor(Math.random() * 90 + 10)}`;
+        const grid = document.getElementById("place-variants-grid"); grid.innerHTML = "";
+        for (let i = 0; i < MAX_SHAPE_VARIANTS; i++) {
+          const card = document.createElement("button"); card.type = "button"; card.className = "variant-card" + (i === state.pendingBuildingModal.variant ? " selected" : "");
+          const svg = el("svg", { width: 46, height: 42, viewBox: "-28 -30 56 58" });
+          svg.appendChild(type === "city" ? buildCityShapeElement(p.color, 0, 0, i, "none") : buildHouseShapeElement(p.color, 0, 0, i));
+          card.appendChild(svg); const lbl = document.createElement("span"); lbl.textContent = `#${i + 1}`; card.appendChild(lbl);
+          card.addEventListener("click", () => { state.pendingBuildingModal.variant = i; openPlaceBuildingModal(vKeyStr, type, forceCustomOnly); });
+          grid.appendChild(card);
+        }
+        document.getElementById("place-building-modal").classList.remove("hidden");
+      }
+
+      function closePlaceBuildingModal() { state.pendingBuildingModal = null; document.getElementById("place-building-modal").classList.add("hidden"); }
+      document.getElementById("btn-cancel-building").addEventListener("click", closePlaceBuildingModal);
+      document.getElementById("btn-cancel-building-2").addEventListener("click", closePlaceBuildingModal);
+
+      document.getElementById("btn-confirm-building").addEventListener("click", () => {
+        const pend = state.pendingBuildingModal; if (!pend) return;
+        const v = state.vertices.get(pend.vKeyStr); if (!v) { closePlaceBuildingModal(); return; }
+        const name = (document.getElementById("building-name-input").value || "").trim() || "Poblado";
+        const p = state.players[state.currentPlayer];
+        state.hasGameProgress = true;
+        if (pend.type === "settlement") {
+          if (state.phase === "playing" && !isSandboxPlayableMode()) { p.resources.wood--; p.resources.brick--; p.resources.sheep--; p.resources.wheat--; }
+          v.building = { playerIdx: state.currentPlayer, type: "settlement", variant: pend.variant, name, anim: "none" };
+          p.vp += 1; closePlaceBuildingModal();
+          if (state.phase === "setup") {
+            state.pendingSettlementKey = pend.vKeyStr; state.setupSubStep = "road"; setActiveTool("road");
+            rebuildLimitsAndRevealAdjacent(v.hexKeys, v.oceanKeys, config.explorerMode, null);
+          } else rebuildLimitsAndRevealAdjacent(v.hexKeys, v.oceanKeys, false, null);
+        } else {
+          if (!isSandboxPlayableMode()) { p.resources.wheat -= 2; p.resources.ore -= 3; }
+          v.building.type = "city"; v.building.anim = document.getElementById("city-anim-select").value; p.vp += 1; closePlaceBuildingModal();
+        }
+        updateHUD(); renderBoard(); pushStateToFirebase();
+      });
+
+      function advanceSetupAfterRoute() {
+        state.pendingSettlementKey = null; state.setupSubStep = "settlement"; state.setupStepIdx++;
+        if (state.setupStepIdx >= state.setupSequence.length) {
+          state.phase = "playing"; state.currentPlayer = state.turnOrder[0] ?? 0; state.turnNumber = 1; state.hasRolledThisTurn = isSandboxPlayableMode();
+          setActiveTool("pan"); showToast(`Turno de ${state.players[state.currentPlayer].name}.`);
+        } else {
+          state.currentPlayer = state.setupSequence[state.setupStepIdx]; setActiveTool("settlement");
+          showToast(`Turno de ${state.players[state.currentPlayer].name}: coloca su casita.`);
+        }
+      }
+
+      function onVertexClick(vKeyStr) {
+        if (state.isPrebuilding || (config.mode === "sandbox" && !isSandboxPlayableMode())) return;
+        const v = state.vertices.get(vKeyStr); if (!v) return;
+        const p = state.players[state.currentPlayer];
+        if (state.tool === "settlement") {
+          if (state.phase === "setup" && state.setupSubStep !== "settlement") { showToast(`Primero coloca el camino/barco de ${p.name}.`); return; }
+          if (!isExplorerInitialHouseFree() && !hasLandHex(v)) { showToast("No puedes poner un poblado en el mar."); return; }
+          if (v.building) { showToast("Ya hay una construcción aquí."); return; }
+          if (!isExplorerInitialHouseFree() && !isSandboxPlayableMode() && violatesDistanceRule(vKeyStr)) { showToast("Distancia mínima entre poblados."); return; }
+          if (state.phase === "playing" && !isSandboxPlayableMode() && (!hasPlayerRouteAtVertex(vKeyStr, state.currentPlayer) || p.resources.wood < 1 || p.resources.brick < 1 || p.resources.sheep < 1 || p.resources.wheat < 1)) return;
+          openPlaceBuildingModal(vKeyStr, "settlement", false);
+        } else if (state.tool === "city" && state.phase === "playing" && v.building?.type === "settlement" && v.building.playerIdx === state.currentPlayer) {
+          if (!isSandboxPlayableMode() && (p.resources.wheat < 2 || p.resources.ore < 3)) return;
+          openPlaceBuildingModal(vKeyStr, "city", false);
+        }
+      }
+
+      function onEdgeClick(eKeyStr) {
+        if (state.isPrebuilding || (config.mode === "sandbox" && !isSandboxPlayableMode())) return;
+        const e = state.edges.get(eKeyStr); if (!e || e.road || e.ship) return;
+        const p = state.players[state.currentPlayer];
+        if (state.tool === "road") {
+          if (state.phase === "setup") {
+            if (state.setupSubStep !== "road" || !state.pendingSettlementKey || (e.v1 !== state.pendingSettlementKey && e.v2 !== state.pendingSettlementKey) || e.hexKeys.length === 0) return;
+            e.road = { playerIdx: state.currentPlayer }; state.hasGameProgress = true;
+            rebuildLimitsAndRevealAdjacent(e.hexKeys, e.oceanKeys, false, null); advanceSetupAfterRoute(); updateHUD(); renderBoard(); pushStateToFirebase(); return;
+          }
+          if (state.phase === "playing" && !isSandboxPlayableMode() && (!canPlaceRoadAtEdge(e, state.currentPlayer) || p.resources.wood < 1 || p.resources.brick < 1)) return;
+          if (state.phase === "playing" && !isSandboxPlayableMode()) { p.resources.wood--; p.resources.brick--; }
+          e.road = { playerIdx: state.currentPlayer }; state.hasGameProgress = true;
+          rebuildLimitsAndRevealAdjacent(e.hexKeys, e.oceanKeys, false, null); updateHUD(); renderBoard(); pushStateToFirebase();
+        } else if (state.tool === "ship" && isSeaOrCoastalEdge(e) && !isEdgeBlockedByPirate(e)) {
+          if (state.phase === "setup") {
+            if (state.setupSubStep !== "road" || !state.pendingSettlementKey || (e.v1 !== state.pendingSettlementKey && e.v2 !== state.pendingSettlementKey)) return;
+            e.ship = { playerIdx: state.currentPlayer }; state.hasGameProgress = true;
+            const chainLen = countConnectedShipChain(e, state.currentPlayer);
+            rebuildLimitsAndRevealAdjacent(e.hexKeys, e.oceanKeys, false, chainLen > 1 ? chainLen : null); advanceSetupAfterRoute(); updateHUD(); renderBoard(); pushStateToFirebase(); return;
+          }
+          if (state.phase === "playing" && !isSandboxPlayableMode() && (!canPlaceShipAtEdge(e, state.currentPlayer) || p.resources.wood < 1 || p.resources.sheep < 1)) return;
+          if (state.phase === "playing" && !isSandboxPlayableMode()) { p.resources.wood--; p.resources.sheep--; }
+          e.ship = { playerIdx: state.currentPlayer }; state.hasGameProgress = true;
+          const chainLen = countConnectedShipChain(e, state.currentPlayer);
+          rebuildLimitsAndRevealAdjacent(e.hexKeys, e.oceanKeys, false, chainLen > 1 ? chainLen : null); updateHUD(); renderBoard(); pushStateToFirebase();
+        }
+      }
+
+      function onTileClickInPlay(tileKey, isOceanTile = false) {
+        if (state.tool !== "robber" || state.phase !== "playing" || state.pendingRobberMoves <= 0) return;
+        state.robberTiles.clear(); state.robberTiles.add(tileKey); state.pendingRobberMoves--;
+        setActiveTool("pan"); updateHUD(); renderBoard(); pushStateToFirebase();
+      }
+
+      function applyTransform() { viewportGroup.setAttribute("transform", `translate(${state.cam.x}, ${state.cam.y}) scale(${state.cam.zoom})`); }
+      function renderBoard() {
+        viewportGroup.innerHTML = ""; applyTransform();
+        svgDefs.querySelectorAll(".tile-clip").forEach((n) => n.remove());
+        const gHexes = el("g"), gPorts = el("g"), gEdges = el("g"), gVerts = el("g");
+        const hideAllInExplorer = config.explorerMode && config.visibility === "facedown" && config.mode === "normal";
+        state.tiles.forEach((tile, k) => {
+          if (tile.isInvisibleSetup || (hideAllInExplorer && !tile.revealed)) return;
+          const pts = hexCorners(tile.q, tile.r).map((p) => `${p.x},${p.y}`).join(" "), c = hexToPixel(tile.q, tile.r), g = el("g");
+          if (!tile.revealed || tile.isFogFrontier) {
+            g.appendChild(el("polygon", { points: pts, fill: "url(#fog-grad)", stroke: "rgba(229,185,100,0.45)", "stroke-width": 1.8 }));
+            const qm = el("text", { x: c.x, y: c.y + 8, "text-anchor": "middle", "font-size": 24, fill: "#cbd5e1" }); qm.textContent = "+"; g.appendChild(qm);
+          } else {
+            const tInfo = TERRAINS[tile.terrain] || TERRAINS.water;
+            const poly = el("polygon", { points: pts, fill: tile.terrain === "water" ? "url(#ocean-grad)" : tInfo.color, stroke: tInfo.stroke, "stroke-width": 3, style: state.tool === "robber" ? "cursor:pointer;" : "" });
+            if (state.tool === "robber") poly.addEventListener("click", (ev) => { ev.stopPropagation(); onTileClickInPlay(k, tile.terrain === "water"); });
+            g.appendChild(poly);
+            if (tInfo.icon) { const ic = el("text", { x: c.x, y: c.y - (tile.number ? 15 : -8), "text-anchor": "middle", "font-size": tile.number ? 20 : 28 }); ic.textContent = tInfo.icon; g.appendChild(ic); }
+            if (tile.number !== null && !state.robberTiles.has(k)) {
+              const isHot = tile.number === 6 || tile.number === 8;
+              g.appendChild(el("circle", { cx: c.x, cy: c.y + 10, r: 17, fill: "#f8f1dc", stroke: "#7c6742", "stroke-width": 1.8 }));
+              const nt = el("text", { x: c.x, y: c.y + 14, "text-anchor": "middle", "font-size": isHot ? 17 : 15, "font-weight": 800, fill: isHot ? "#dc2626" : "#1e293b" }); nt.textContent = tile.number; g.appendChild(nt);
+            }
+            if (state.robberTiles.has(k)) {
+              g.appendChild(el("circle", { cx: c.x, cy: c.y, r: 15, fill: config.robberColor || "#090d16", stroke: "#f8fafc", "stroke-width": 2 }));
+            }
+          }
+          gHexes.appendChild(g);
+        });
+        state.ports.forEach((p) => {
+          gPorts.appendChild(el("rect", { x: p.px - 22, y: p.py - 11, width: 44, height: 22, rx: 7, fill: "#0f172a", stroke: "#e5b964", "stroke-width": 1.5 }));
+          const lbl = el("text", { x: p.px, y: p.py + 4, "text-anchor": "middle", "font-size": 10, "font-weight": 700, fill: "#f8fafc" }); lbl.textContent = p.label; gPorts.appendChild(lbl);
+        });
+        state.edges.forEach((e) => {
+          if (e.road) gEdges.appendChild(el("line", { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, stroke: state.players[e.road.playerIdx]?.color || "#fff", "stroke-width": 7, "stroke-linecap": "round" }));
+          else if (e.ship) gEdges.appendChild(el("line", { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, stroke: "#38bdf8", "stroke-width": 7, "stroke-linecap": "round" }));
+          const showHit = (state.tool === "road" && !e.road && !e.ship && (state.phase === "setup" ? (state.setupSubStep === "road" && (e.v1 === state.pendingSettlementKey || e.v2 === state.pendingSettlementKey) && e.hexKeys.length > 0) : canPlaceRoadAtEdge(e, state.currentPlayer))) ||
+                          (state.tool === "ship" && !e.road && !e.ship && (state.phase === "setup" ? (state.setupSubStep === "road" && (e.v1 === state.pendingSettlementKey || e.v2 === state.pendingSettlementKey) && isSeaOrCoastalEdge(e)) : canPlaceShipAtEdge(e, state.currentPlayer)));
+          if (showHit) {
+            const hit = el("line", { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, stroke: "rgba(250,204,21,0.72)", "stroke-width": 15, "stroke-linecap": "round", class: "edge-hit" });
+            hit.addEventListener("click", (ev) => { ev.stopPropagation(); onEdgeClick(e.key); }); gEdges.appendChild(hit);
+          }
+        });
+        state.vertices.forEach((v) => {
+          if (v.building) {
+            const col = state.players[v.building.playerIdx]?.color || "#fff";
+            gVerts.appendChild(v.building.type === "city" ? buildCityShapeElement(col, v.x, v.y, v.building.variant ?? 0, v.building.anim) : buildHouseShapeElement(col, v.x, v.y, v.building.variant ?? 0));
+          }
+          const showHit = (state.tool === "settlement" && !v.building && (isExplorerInitialHouseFree() || hasLandHex(v)) && (isSandboxPlayableMode() || isExplorerInitialHouseFree() || (state.phase === "setup" ? (state.setupSubStep === "settlement" && !violatesDistanceRule(v.key)) : (!violatesDistanceRule(v.key) && hasPlayerRouteAtVertex(v.key, state.currentPlayer))))) ||
+                          (state.tool === "city" && v.building?.type === "settlement" && v.building.playerIdx === state.currentPlayer);
+          if (showHit) {
+            const hit = el("circle", { cx: v.x, cy: v.y, r: 12, fill: "rgba(255,255,255,0.3)", stroke: "#fff", "stroke-width": 1.4, class: "vertex-hit" });
+            hit.addEventListener("click", (ev) => { ev.stopPropagation(); onVertexClick(v.key); }); gVerts.appendChild(hit);
+          }
+        });
+        viewportGroup.appendChild(gHexes); viewportGroup.appendChild(gPorts); viewportGroup.appendChild(gEdges); viewportGroup.appendChild(gVerts);
+      }
+
+      function centerCamera() { const rect = container.getBoundingClientRect(); state.cam.x = rect.width / 2; state.cam.y = rect.height / 2; state.cam.zoom = rect.width < 760 ? 0.65 : 0.9; applyTransform(); }
+
+      function updateHUD() {
+        applyPlayerTheme();
+        const p = state.players[state.currentPlayer]; if (!p) return;
+        document.getElementById("mode-badge").textContent = `${getEffectiveTileTotal()} losetas`;
+        document.getElementById("tile-counter").textContent = `${state.discoveredCount} / ${state.targetTileCount}`;
+        document.getElementById("robber-counter").textContent = String(state.robberTiles.size);
+        document.getElementById("turn-indicator").innerHTML = `<span class="player-dot" style="background:${p.color}; margin-right:5px;"></span>${p.name} (#${state.turnNumber})`;
+        document.getElementById("vp-badge").textContent = `${p.vp} PV`;
+        const resBar = document.getElementById("resource-bar"); resBar.innerHTML = "";
+        for (const [k, icon] of Object.entries(RES_ICONS)) { const pill = document.createElement("span"); pill.className = "res-pill"; pill.textContent = `${icon} ${isSandboxPlayableMode() ? "∞" : p.resources[k]}`; resBar.appendChild(pill); }
+        const banner = document.getElementById("phase-banner");
+        if (state.phase === "setup") { banner.style.display = "block"; banner.textContent = `Colocación: ${p.name} — ${state.setupSubStep === "settlement" ? "coloca 🏠 poblado" : "coloca 🛣️ camino / ⛵ barco"}.`; }
+        else banner.style.display = state.pendingRobberMoves > 0 ? "block" : "none";
+        document.getElementById("btn-roll-dice").disabled = state.phase !== "playing" || state.hasRolledThisTurn || isSandboxPlayableMode();
+        document.getElementById("btn-end-turn").disabled = state.phase !== "playing" || (!state.hasRolledThisTurn && !isSandboxPlayableMode());
+      }
+
+      document.getElementById("btn-roll-dice").addEventListener("click", () => {
+        if (state.phase !== "playing" || state.hasRolledThisTurn || isSandboxPlayableMode()) return;
+        const d1 = rollDie6(), d2 = rollDie6(), total = d1 + d2;
+        state.hasRolledThisTurn = true; state.hasGameProgress = true;
+        document.getElementById("dice-result").textContent = `Dados: ${d1} + ${d2} = ${total}`;
+        if (total === 7) state.pendingRobberMoves = Math.max(1, state.robberTiles.size);
+        else state.vertices.forEach((v) => { if (!v.building) return; const amt = v.building.type === "city" ? 2 : 1; v.hexKeys.forEach((hk) => { if (state.robberTiles.has(hk)) return; const t = state.tiles.get(hk); if (t && t.revealed && t.number === total && TERRAINS[t.terrain]?.res) state.players[v.building.playerIdx].resources[TERRAINS[t.terrain].res] += amt; }); });
+        updateHUD(); pushStateToFirebase();
+      });
+
+      document.getElementById("btn-end-turn").addEventListener("click", () => {
+        if (state.phase !== "playing" || state.players.length === 0) return;
+        state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
+        if (state.currentPlayer === 0) state.turnNumber++;
+        state.hasRolledThisTurn = isSandboxPlayableMode(); state.pendingRobberMoves = 0;
+        setActiveTool("pan"); updateHUD(); renderBoard(); pushStateToFirebase();
+      });
+
+      document.querySelectorAll("[data-tool]").forEach((btn) => btn.addEventListener("click", () => { setActiveTool(btn.dataset.tool); renderBoard(); }));
+      document.getElementById("btn-toggle-actions").addEventListener("click", (ev) => { ev.stopPropagation(); actionsDropdown.classList.toggle("open"); });
+      document.addEventListener("click", (ev) => { if (!ev.target.closest(".actions-menu-wrapper")) actionsDropdown.classList.remove("open"); });
+      document.getElementById("btn-open-setup").addEventListener("click", () => setupModal.classList.remove("hidden"));
+      document.getElementById("btn-regenerate").addEventListener("click", () => { newBoard(); pushStateToFirebase(); });
+      document.getElementById("btn-zoom-in").addEventListener("click", () => { state.cam.zoom = Math.min(2.4, state.cam.zoom * 1.18); applyTransform(); });
+      document.getElementById("btn-zoom-out").addEventListener("click", () => { state.cam.zoom = Math.max(0.2, state.cam.zoom / 1.18); applyTransform(); });
+      document.getElementById("btn-zoom-reset").addEventListener("click", centerCamera);
+
+      container.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".vertex-hit") || e.target.closest(".edge-hit") || e.target.closest(".card") || e.target.closest(".hud-bottom-center")) return;
+        state.isPanning = true; state.panStart = { x: e.clientX - state.cam.x, y: e.clientY - state.cam.y }; container.classList.add("panning");
+      });
+      window.addEventListener("pointermove", (e) => { if (!state.isPanning) return; state.cam.x = e.clientX - state.panStart.x; state.cam.y = e.clientY - state.panStart.y; applyTransform(); });
+      window.addEventListener("pointerup", () => { state.isPanning = false; container.classList.remove("panning"); });
+
+      function renderPlayerNameInputs() {
+        const cont = document.getElementById("player-names-container"); cont.innerHTML = "";
+        for (let i = 0; i < config.playerCount; i++) {
+          const row = document.createElement("div"); row.className = "player-row-card";
+          const col = document.createElement("input"); col.type = "color"; col.className = "player-color-input"; col.value = config.playerColors[i] || PRESET_COLORS[i % PRESET_COLORS.length];
+          col.addEventListener("input", (e) => { config.playerColors[i] = e.target.value; });
+          const inp = document.createElement("input"); inp.type = "text"; inp.className = "text-input"; inp.value = config.playerNames[i] || `Jugador ${i + 1}`;
+          inp.addEventListener("input", (e) => { config.playerNames[i] = e.target.value; });
+          row.appendChild(col); row.appendChild(inp); cont.appendChild(row);
+        }
+      }
+      function wireChoiceGroup(groupId, prop, cb) {
+        const g = document.getElementById(groupId);
+        g.querySelectorAll(".choice-btn").forEach((btn) => btn.addEventListener("click", () => { g.querySelectorAll(".choice-btn").forEach((b) => b.classList.remove("selected")); btn.classList.add("selected"); config[prop] = btn.dataset.value; if (cb) cb(); }));
+      }
+      function syncSetup() {
+        const maxD = getMaxAllowedDeserts((SIZE_PRESETS[config.size] || SIZE_PRESETS.classic).total);
+        const rngD = document.getElementById("rng-deserts"); rngD.max = String(maxD); if (config.deserts > maxD) config.deserts = maxD;
+        rngD.value = String(config.deserts); document.getElementById("val-deserts").textContent = String(config.deserts);
+        document.getElementById("desert-limit-hint").textContent = `Total efectivo: ${getEffectiveTileTotal()} losetas (máx. desiertos: ${maxD}).`;
+        renderPlayerNameInputs();
+      }
+      wireChoiceGroup("opt-size", "size", syncSetup);
+      wireChoiceGroup("opt-shape", "shape", syncSetup);
+      wireChoiceGroup("opt-visibility", "visibility", () => {
+        const chk = document.getElementById("chk-explorer-mode");
+        chk.disabled = config.visibility !== "facedown";
+        document.getElementById("row-explorer-mode").style.opacity = config.visibility === "facedown" ? "1" : "0.55";
+      });
+      wireChoiceGroup("opt-mode", "mode", () => { document.getElementById("sandbox-options-box").style.display = config.mode === "sandbox" ? "block" : "none"; });
+
+      document.getElementById("rng-deserts").addEventListener("input", (e) => { config.deserts = Number(e.target.value); syncSetup(); });
+      document.getElementById("rng-robbers").addEventListener("input", (e) => { config.robbers = Number(e.target.value); document.getElementById("val-robbers").textContent = String(config.robbers); });
+      document.getElementById("rng-robber-color").addEventListener("input", (e) => { config.robberColor = e.target.value; renderBoard(); });
+      document.getElementById("rng-players").addEventListener("input", (e) => { config.playerCount = Number(e.target.value); document.getElementById("val-players").textContent = String(config.playerCount); renderPlayerNameInputs(); });
+      document.getElementById("chk-explorer-mode").addEventListener("change", (e) => { config.explorerMode = e.target.checked; });
+      document.getElementById("chk-sandbox-playable").addEventListener("change", (e) => { config.sandboxPlayable = e.target.checked; });
+
+      document.getElementById("btn-start-game").addEventListener("click", () => {
+        setupModal.classList.add("hidden");
+        newBoard();
+        pushStateToFirebase();
+      });
+
+      renderQuickShapeBar(); syncSetup();
+      window.addEventListener("resize", () => { centerCamera(); renderBoard(); });
+    })();
+  </script>
 </body>
 </html>
