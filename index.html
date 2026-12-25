@@ -1,8 +1,39 @@
-<script type="module">
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mesa por turnos</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    .panel { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+    button { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Juego por turnos</h1>
+  <label>Sala: <input id="salaInput" value="MESA1" /></label>
+  <label>Soy:
+    <select id="yoSelect">
+      <option value="jugador1">Jugador 1</option>
+      <option value="jugador2">Jugador 2</option>
+    </select>
+  </label>
+  <button id="btnConectar">Conectar</button>
+
+  <div class="panel">
+    <p>Turno de: <strong id="turnoTxt">-</strong> | Versión: <span id="verTxt">0</span></p>
+    <p>Posiciones: <code id="posTxt">{}</code></p>
+    <button id="btnMover" disabled>Avanzar ficha y pasar turno</button>
+    <button id="btnRefrescar">Actualizar ahora</button>
+  </div>
+
+  <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import { getDatabase, ref, get, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
   const firebaseConfig = {
+    // Tu config de base-intento-1
   };
 
   const app = initializeApp(firebaseConfig);
@@ -11,7 +42,7 @@
   const salaInput = document.getElementById("salaInput");
   const yoSelect = document.getElementById("yoSelect");
   const params = new URLSearchParams(location.search);
-  if (params.get("SALA")) salaInput.value = params.get("sala").toUpperCase();
+  if (params.get("sala")) salaInput.value = params.get("sala").toUpperCase();
 
   let estadoActual = null;
   let salaActual = "";
@@ -100,3 +131,6 @@
 
   conectarSala(true);
 </script>
+  
+</body>
+</html>
