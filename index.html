@@ -16,7 +16,8 @@
   <label>Soy:
     <select id="yoSelect">
       <option value="jugador1">Jugador 1</option>
-      <option value="jugador2">Jugador 3</option>
+      <option value="jugador2">Jugador 2</option>
+      <option value="jugador3">Jugador 3</option>
     </select>
   </label>
   <button id="btnConectar">Conectar</button>
@@ -100,7 +101,7 @@
       const inicial = {
         turnoActual: "jugador1",
         version: 1,
-        tablero: { fichas: { jugador1: 0, jugador2: 0 } }
+        tablero: { fichas: { jugador1: 0, jugador2: 0, jugador3: 0 } }
       };
       await set(salaRef, inicial);
     }
@@ -123,7 +124,7 @@
     const yo = yoSelect.value;
     if (estadoActual.turnoActual !== yo) return;
 
-    const otro = yo === "jugador1" ? "jugador2" : "jugador1";
+    const otro = yo === "jugador1" ? "jugador2" : yo === "jugador2" ? "jugador3" : "jugador1";
     const fichas = { ...(estadoActual.tablero?.fichas ?? {}) };
     fichas[yo] = (fichas[yo] ?? 0) + 1;
 
