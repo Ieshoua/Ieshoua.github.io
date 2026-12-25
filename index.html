@@ -3,141 +3,428 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mesa por turnos</title>
+  <title>Sala por turnos con Admin</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
-    .panel { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
-    button { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; }
+    :root { font-family: system-ui, sans-serif; color-scheme: light dark; }
+    body { max-width: 720px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.4; }
+    .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
+    input, select, button { padding: .5rem .75rem; border-radius: 6px; border: 1px solid #8886; font-size: .95rem; }
+    button { cursor: pointer; }
+    button.danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .badge { display: inline-block; padding: .15rem .45rem; border-radius: 4px; font-size: .8rem; background: #2563eb22; color: #2563eb; }
+    .badge.admin { background: #d9770622; color: #d97706; }
+    .player-item { display: flex; justify-content: space-between; align-items: center; padding: .45rem 0; border-bottom: 1px solid #8883; }
+    .hidden { display: none; }
+    #msg { font-size: .9rem; min-height: 1.2rem; color: #d97706; }
   </style>
 </head>
 <body>
-  <h1>Juego por turnos</h1>
-  <label>Sala: <input id="salaInput" value="MESA1" /></label>
-  <label>Soy:
-    <select id="yoSelect">
-      <option value="jugador1">Jugador 1</option>
-      <option value="jugador2">Jugador 2</option>
-      <option value="jugador3">Jugador 3</option>
-    </select>
-  </label>
-  <button id="btnConectar">Conectar</button>
+  <h1>Mesa por turnos</h1>
+  <p id="msg"></p>
 
-  <div class="panel">
-    <p>Turno de: <strong id="turnoTxt">-</strong> | Versión: <span id="verTxt">0</span></p>
-    <p>Posiciones: <code id="posTxt">{}</code></p>
-    <button id="btnMover" disabled>Avanzar ficha y pasar turno</button>
-    <button id="btnRefrescar">Actualizar ahora</button>
+  <!-- PANTALLA 1: Crear o unirse -->
+  <div id="vistaLobby" class="card">
+    <h3>Entrar o crear sala</h3>
+    <div class="row">
+      <input id="inSala" placeholder="Nombre de la sala (ej. MESA1)" />
+      <input id="inPass" type="password" placeholder="Contraseña de la sala" />
+      <input id="inNombre" placeholder="Tu nombre en la partida" />
+    </div>
+    <div class="row">
+      <button id="btnCrear" class="primary">Crear sala (ser Admin)</button>
+      <button id="btnEntrar">Entrar a sala</button>
+    </div>
+  </div>
+
+  <!-- PANTALLA 2: Dentro de la sala -->
+  <div id="vistaSala" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <strong>Sala:</strong> <span id="lblSala">-</span> |
+          <strong>Yo:</strong> <span id="lblYo">-</span>
+          <span id="lblAdminBadge" class="badge admin hidden">ADMIN</span>
+        </div>
+        <button id="btnSalirVista">Cambiar de sala</button>
+      </div>
+      <p>
+        <strong>Turno de:</strong> <span id="lblTurno">-</span> |
+        <strong>Versión:</strong> <span id="lblVersion">0</span>
+      </p>
+      <div class="row">
+        <button id="btnJugarTurno" class="primary" disabled>Avanzar +1 y pasar turno</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Jugadores</h3>
+      <div id="listaJugadores"></div>
+    </div>
+
+    <!-- PANEL EXCLUSIVO DE ADMINISTRADOR -->
+    <div id="panelAdmin" class="card hidden">
+      <h3>Panel de Administrador</h3>
+      <div class="row">
+        <label>Origen (se va):</label>
+        <select id="selOrigen"></select>
+        <label>Destino (recibe datos):</label>
+        <select id="selDestino"></select>
+        <button id="btnTransferir">Transferir datos y eliminar origen</button>
+      </div>
+      <div class="row">
+        <label>Dar poderes de Admin a:</label>
+        <select id="selNuevoAdmin"></select>
+        <button id="btnDarAdmin">Ceder Admin</button>
+      </div>
+      <div class="row">
+        <button id="btnDestruirSala" class="danger">Destruir sala (borrar todo)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Historial reciente</h3>
+      <ul id="listaLog" style="margin:0; padding-left:1.2rem; font-size:.9rem;"></ul>
+    </div>
   </div>
 
   <script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-  import { getDatabase, ref, get, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getDatabase, ref, get, set, update, remove, onValue, runTransaction
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyADdlyS2xwu7PW64dg4jM-L_OHwcnzAv4M",
-    authDomain: "base-intento-1.firebaseapp.com",
-    databaseURL: "https://base-intento-1-default-rtdb.firebaseio.com",
-    projectId: "base-intento-1",
-    storageBucket: "base-intento-1.firebasestorage.app",
-    messagingSenderId: "742472198405",
-    appId: "1:742472198405:web:eebe6d5d78dc0c42916f6c"
-  };
+    const firebaseConfig = {
+      // PEGA AQUÍ TU firebaseConfig DE base-intento-1
+    };
 
-  const app = initializeApp(firebaseConfig);
-  const db = getDatabase(app);
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
 
-  const salaInput = document.getElementById("salaInput");
-  const yoSelect = document.getElementById("yoSelect");
-  const params = new URLSearchParams(location.search);
-  if (params.get("sala")) salaInput.value = params.get("sala").toUpperCase();
+    const $ = (id) => document.getElementById(id);
+    const STORAGE_KEY = (sala) => `mesa_player_${sala}`;
 
-  let estadoActual = null;
-  let salaActual = "";
-  let unsubscribeSala = null;
+    let salaActual = "";
+    let miId = null;
+    let estado = null;
+    let unsub = null;
 
-  function normalizarSala(valor) {
-    return valor.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-  }
+    const normSala = (s) => s.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const normNombre = (s) => s.trim().replace(/\s+/g, " ");
+    const setMsg = (txt) => { $("msg").textContent = txt; };
 
-  function pintar(data, sala) {
-    estadoActual = data;
-    const yo = yoSelect.value;
-    document.getElementById("turnoTxt").textContent = data?.turnoActual ?? "-";
-    document.getElementById("verTxt").textContent = data?.version ?? 0;
-    document.getElementById("posTxt").textContent = JSON.stringify(data?.tablero?.fichas ?? {});
-    document.getElementById("btnMover").disabled = !data || data.turnoActual !== yo;
-    document.title = sala ? `Mesa ${sala} — Juego por turnos` : "Juego por turnos";
-  }
-
-  async function conectarSala(crearSiNoExiste = false) {
-    const nuevaSala = normalizarSala(salaInput.value);
-    if (!nuevaSala) return;
-
-    // 1. Cortar escucha de la mesa anterior
-    if (typeof unsubscribeSala === "function") {
-      unsubscribeSala();
-      unsubscribeSala = null;
+    function limpiarSuscripcion() {
+      if (typeof unsub === "function") { unsub(); unsub = null; }
     }
 
-    // 2. Resetear estado local para no mezclar mesas
-    salaActual = nuevaSala;
-    salaInput.value = nuevaSala;
-    estadoActual = null;
-    pintar(null, nuevaSala);
+    function obtenerSiguienteTurno(orden, actualId) {
+      if (!orden || orden.length === 0) return null;
+      const idx = orden.indexOf(actualId);
+      if (idx === -1) return orden[0];
+      return orden[(idx + 1) % orden.length];
+    }
 
-    // 3. Actualizar ?sala= en la barra de direcciones
-    const url = new URL(location.href);
-    url.searchParams.set("sala", nuevaSala);
-    history.replaceState({}, "", url);
+    function agregarLogLocal(logs, texto) {
+      const lista = Array.isArray(logs) ? [...logs] : [];
+      lista.unshift(texto);
+      return lista.slice(0, 12);
+    }
 
-    const salaRef = ref(db, `salas/${nuevaSala}`);
-    const snap = await get(salaRef);
+    function mostrarLobby() {
+      limpiarSuscripcion();
+      salaActual = "";
+      estado = null;
+      $("vistaLobby").classList.remove("hidden");
+      $("vistaSala").classList.add("hidden");
+    }
 
-    if (!snap.exists()) {
-      if (!crearSiNoExiste) {
-        document.getElementById("turnoTxt").textContent = "Sala no existe";
+    function render(data) {
+      estado = data;
+      if (!data) {
+        mostrarLobby();
+        setMsg("La sala fue destruida o ya no existe.");
         return;
       }
-      const inicial = {
-        turnoActual: "jugador1",
-        version: 1,
-        tablero: { fichas: { jugador1: 0, jugador2: 0, jugador3: 0 } }
-      };
-      await set(salaRef, inicial);
+
+      const jugadores = data.jugadores || {};
+      const yo = jugadores[miId];
+      if (!yo) {
+        mostrarLobby();
+        setMsg("Tu jugador ya no está en la sala.");
+        return;
+      }
+
+      const soyAdmin = data.adminId === miId;
+      $("vistaLobby").classList.add("hidden");
+      $("vistaSala").classList.remove("hidden");
+
+      $("lblSala").textContent = salaActual;
+      $("lblYo").textContent = yo.nombre;
+      $("lblAdminBadge").classList.toggle("hidden", !soyAdmin);
+      $("lblVersion").textContent = data.version ?? 0;
+
+      const turnoNombre = jugadores[data.turnoActual]?.nombre ?? "-";
+      $("lblTurno").textContent = turnoNombre;
+      $("btnJugarTurno").disabled = data.turnoActual !== miId;
+
+      // Lista de jugadores
+      const cont = $("listaJugadores");
+      cont.innerHTML = "";
+      const orden = (data.ordenTurnos || []).filter((id) => jugadores[id]);
+      for (const id of orden) {
+        const j = jugadores[id];
+        const div = document.createElement("div");
+        div.className = "player-item";
+        const esTurno = data.turnoActual === id ? " ⬅ turno" : "";
+        const esAdmin = data.adminId === id ? ' <span class="badge admin">ADMIN</span>' : "";
+        div.innerHTML = `
+          <span>
+            <strong>${j.nombre}</strong>${esAdmin}
+            — Puntos: <code>${j.datosJuego?.puntos ?? 0}</code>${esTurno}
+          </span>
+        `;
+        if (soyAdmin && id !== miId) {
+          const btnDel = document.createElement("button");
+          btnDel.textContent = "Eliminar";
+          btnDel.className = "danger";
+          btnDel.onclick = () => eliminarJugador(id);
+          div.appendChild(btnDel);
+        }
+        cont.appendChild(div);
+      }
+
+      // Panel Admin
+      $("panelAdmin").classList.toggle("hidden", !soyAdmin);
+      if (soyAdmin) {
+        const opciones = orden.map((id) => `<option value="${id}">${jugadores[id].nombre}</option>`).join("");
+        $("selOrigen").innerHTML = opciones;
+        $("selDestino").innerHTML = opciones;
+        $("selNuevoAdmin").innerHTML = orden
+          .filter((id) => id !== miId)
+          .map((id) => `<option value="${id}">${jugadores[id].nombre}</option>`)
+          .join("");
+      }
+
+      // Historial
+      const ul = $("listaLog");
+      ul.innerHTML = "";
+      (data.historial || []).forEach((linea) => {
+        const li = document.createElement("li");
+        li.textContent = linea;
+        ul.appendChild(li);
+      });
     }
 
-    // 4. Escuchar solo esta sala
-    unsubscribeSala = onValue(salaRef, (snapshot) => {
-      pintar(snapshot.exists() ? snapshot.val() : null, nuevaSala);
+    function suscribirSala(sala) {
+      limpiarSuscripcion();
+      salaActual = sala;
+      const url = new URL(location.href);
+      url.searchParams.set("sala", sala);
+      history.replaceState({}, "", url);
+
+      unsub = onValue(ref(db, `salas/${sala}`), (snap) => {
+        render(snap.exists() ? snap.val() : null);
+      });
+    }
+
+    // 1. Crear sala (el primero es Admin)
+    $("btnCrear").addEventListener("click", async () => {
+      const sala = normSala($("inSala").value);
+      const password = $("inPass").value;
+      const nombre = normNombre($("inNombre").value);
+      if (!sala || !password || !nombre) return setMsg("Completa sala, contraseña y nombre.");
+
+      const salaRef = ref(db, `salas/${sala}`);
+      const snap = await get(salaRef);
+      if (snap.exists()) return setMsg("Esa sala ya existe. Usa 'Entrar a sala'.");
+
+      const id = crypto.randomUUID();
+      const inicial = {
+        password,
+        adminId: id,
+        turnoActual: id,
+        version: 1,
+        ordenTurnos: [id],
+        jugadores: {
+          [id]: {
+            nombre,
+            datosJuego: { puntos: 0 } // Aquí agregas tus recursos, casilla, cartas, etc.
+          }
+        },
+        historial: [`${nombre} creó la sala (Admin).`]
+      };
+
+      await set(salaRef, inicial);
+      miId = id;
+      localStorage.setItem(STORAGE_KEY(sala), id);
+      setMsg("");
+      suscribirSala(sala);
     });
-  }
 
-  document.getElementById("btnConectar").addEventListener("click", () => conectarSala(false));
-  document.getElementById("btnRefrescar").addEventListener("click", () => conectarSala(false));
-  yoSelect.addEventListener("change", () => pintar(estadoActual, salaActual));
+    // 2. Entrar a sala existente
+    $("btnEntrar").addEventListener("click", async () => {
+      const sala = normSala($("inSala").value);
+      const password = $("inPass").value;
+      const nombre = normNombre($("inNombre").value);
+      if (!sala || !password) return setMsg("Ingresa sala y contraseña.");
 
-  // Si quieres un botón extra "Crear mesa nueva" con id="btnCrear":
-  document.getElementById("btnCrear")?.addEventListener("click", () => conectarSala(true));
+      const salaRef = ref(db, `salas/${sala}`);
+      const snap = await get(salaRef);
+      if (!snap.exists()) return setMsg("La sala no existe.");
 
-  document.getElementById("btnMover").addEventListener("click", async () => {
-    if (!estadoActual || !salaActual) return;
-    const yo = yoSelect.value;
-    if (estadoActual.turnoActual !== yo) return;
+      const data = snap.val();
+      if (data.password !== password) return setMsg("Contraseña incorrecta.");
 
-    const otro = yo === "jugador1" ? "jugador2" : yo === "jugador2" ? "jugador3" : "jugador1";
-    const fichas = { ...(estadoActual.tablero?.fichas ?? {}) };
-    fichas[yo] = (fichas[yo] ?? 0) + 1;
+      // Si este dispositivo ya estaba registrado en la sala, reconecta directo
+      const guardado = localStorage.getItem(STORAGE_KEY(sala));
+      if (guardado && data.jugadores?.[guardado]) {
+        miId = guardado;
+        setMsg("");
+        suscribirSala(sala);
+        return;
+      }
 
-    const siguiente = {
-      turnoActual: otro,
-      version: (estadoActual.version ?? 0) + 1,
-      tablero: { fichas }
-    };
-    await update(ref(db, `salas/${salaActual}`), siguiente);
-  });
+      if (!nombre) return setMsg("Escribe el nombre que usarás en la partida.");
 
-  conectarSala(true);
-</script>
-  
+      // Evitar nombres repetidos (sin importar mayúsculas/minúsculas)
+      const yaExisteNombre = Object.values(data.jugadores || {}).some(
+        (j) => j.nombre.toLowerCase() === nombre.toLowerCase()
+      );
+      if (yaExisteNombre) return setMsg("Ese nombre ya está en uso en esta sala.");
+
+      const id = crypto.randomUUID();
+      await runTransaction(salaRef, (actual) => {
+        if (!actual) return actual;
+        actual.jugadores = actual.jugadores || {};
+        const repetido = Object.values(actual.jugadores).some(
+          (j) => j.nombre.toLowerCase() === nombre.toLowerCase()
+        );
+        if (repetido) return; // aborta si alguien tomó el nombre al mismo tiempo
+        actual.jugadores[id] = { nombre, datosJuego: { puntos: 0 } };
+        actual.ordenTurnos = [...(actual.ordenTurnos || []), id];
+        actual.version = (actual.version ?? 0) + 1;
+        actual.historial = agregarLogLocal(actual.historial, `${nombre} se unió a la sala.`);
+        return actual;
+      });
+
+      miId = id;
+      localStorage.setItem(STORAGE_KEY(sala), id);
+      setMsg("");
+      suscribirSala(sala);
+    });
+
+    // 3. Jugar turno (ejemplo de acción)
+    $("btnJugarTurno").addEventListener("click", async () => {
+      if (!estado || estado.turnoActual !== miId) return;
+      const orden = (estado.ordenTurnos || []).filter((id) => estado.jugadores?.[id]);
+      const siguiente = obtenerSiguienteTurno(orden, miId);
+      const misDatos = estado.jugadores[miId].datosJuego || { puntos: 0 };
+      const nuevosPuntos = (misDatos.puntos ?? 0) + 1;
+
+      await update(ref(db, `salas/${salaActual}`), {
+        [`jugadores/${miId}/datosJuego/puntos`]: nuevosPuntos,
+        turnoActual: siguiente,
+        version: (estado.version ?? 0) + 1,
+        historial: agregarLogLocal(
+          estado.historial,
+          `${estado.jugadores[miId].nombre} jugó su turno (+1 punto).`
+        )
+      });
+    });
+
+    // 4. ADMIN: Eliminar jugador
+    async function eliminarJugador(targetId) {
+      if (!estado || estado.adminId !== miId) return;
+      const nombre = estado.jugadores[targetId]?.nombre;
+      if (!confirm(`¿Eliminar a ${nombre} de la sala?`)) return;
+
+      const nuevoOrden = (estado.ordenTurnos || []).filter((id) => id !== targetId && estado.jugadores?.[id]);
+      const nuevoTurno = estado.turnoActual === targetId
+        ? obtenerSiguienteTurno(estado.ordenTurnos, targetId)
+        : estado.turnoActual;
+
+      await update(ref(db, `salas/${salaActual}`), {
+        [`jugadores/${targetId}`]: null,
+        ordenTurnos: nuevoOrden,
+        turnoActual: nuevoOrden.includes(nuevoTurno) ? nuevoTurno : (nuevoOrden[0] ?? null),
+        version: (estado.version ?? 0) + 1,
+        historial: agregarLogLocal(estado.historial, `Admin eliminó a ${nombre}.`)
+      });
+    }
+
+    // 5. ADMIN: Transferir datosJuego de origen -> destino (conservando el nombre del destino)
+    $("btnTransferir").addEventListener("click", async () => {
+      if (!estado || estado.adminId !== miId) return;
+      const origenId = $("selOrigen").value;
+      const destinoId = $("selDestino").value;
+      if (!origenId || !destinoId || origenId === destinoId) {
+        return setMsg("Elige dos jugadores distintos.");
+      }
+
+      const origen = estado.jugadores[origenId];
+      const destino = estado.jugadores[destinoId];
+      if (!origen || !destino) return;
+
+      const nuevoOrden = (estado.ordenTurnos || []).filter((id) => id !== origenId);
+      const nuevoTurno = estado.turnoActual === origenId ? destinoId : estado.turnoActual;
+      const nuevoAdmin = estado.adminId === origenId ? destinoId : estado.adminId;
+
+      await update(ref(db, `salas/${salaActual}`), {
+        [`jugadores/${destinoId}/datosJuego`]: origen.datosJuego || {},
+        [`jugadores/${origenId}`]: null,
+        ordenTurnos: nuevoOrden,
+        turnoActual: nuevoTurno,
+        adminId: nuevoAdmin,
+        version: (estado.version ?? 0) + 1,
+        historial: agregarLogLocal(
+          estado.historial,
+          `Admin pasó los datos de ${origen.nombre} a ${destino.nombre}.`
+        )
+      });
+      setMsg("");
+    });
+
+    // 6. ADMIN: Ceder poderes de Admin
+    $("btnDarAdmin").addEventListener("click", async () => {
+      if (!estado || estado.adminId !== miId) return;
+      const nuevoAdminId = $("selNuevoAdmin").value;
+      if (!nuevoAdminId || !estado.jugadores[nuevoAdminId]) return;
+
+      await update(ref(db, `salas/${salaActual}`), {
+        adminId: nuevoAdminId,
+        version: (estado.version ?? 0) + 1,
+        historial: agregarLogLocal(
+          estado.historial,
+          `${estado.jugadores[miId].nombre} cedió Admin a ${estado.jugadores[nuevoAdminId].nombre}.`
+        )
+      });
+    });
+
+    // 7. ADMIN: Destruir sala
+    $("btnDestruirSala").addEventListener("click", async () => {
+      if (!estado || estado.adminId !== miId) return;
+      if (!confirm(`¿Borrar definitivamente la sala ${salaActual} y todos sus datos?`)) return;
+      await remove(ref(db, `salas/${salaActual}`));
+      localStorage.removeItem(STORAGE_KEY(salaActual));
+    });
+
+    $("btnSalirVista").addEventListener("click", mostrarLobby);
+
+    // Auto-reconexión si el URL ya trae ?sala= y el dispositivo recuerda su jugador
+    const params = new URLSearchParams(location.search);
+    const salaUrl = normSala(params.get("sala") || "");
+    if (salaUrl) {
+      $("inSala").value = salaUrl;
+      const guardado = localStorage.getItem(STORAGE_KEY(salaUrl));
+      if (guardado) {
+        const snap = await get(ref(db, `salas/${salaUrl}`));
+        if (snap.exists() && snap.val().jugadores?.[guardado]) {
+          miId = guardado;
+          suscribirSala(salaUrl);
+        }
+      }
+    }
+  </script>
 </body>
 </html>
