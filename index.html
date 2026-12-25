@@ -1,103 +1,103 @@
-<!doctype html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mesa por turnos</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
-    .panel { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
-    button { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; }
-  </style>
-</head>
-<body>
-  <h1>Juego por turnos</h1>
-  <label>Sala: <input id="salaInput" value="MESA1" /></label>
-  <label>Soy:
-    <select id="yoSelect">
-      <option value="jugador1">Jugador 1</option>
-      <option value="jugador2">Jugador 2</option>
-    </select>
-  </label>
-  <button id="btnConectar">Conectar</button>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import { getDatabase, ref, get, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
-  <div class="panel">
-    <p>Turno de: <strong id="turnoTxt">-</strong> | Versión: <span id="verTxt">0</span></p>
-    <p>Posiciones: <code id="posTxt">{}</code></p>
-    <button id="btnMover" disabled>Avanzar ficha y pasar turno</button>
-    <button id="btnRefrescar">Actualizar ahora</button>
-  </div>
+  const firebaseConfig = {
+    // Tu config de base-intento-1
+  };
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getDatabase, ref, get, set, update } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyADdlyS2xwu7PW64dg4jM-L_OHwcnzAv4M",
-      authDomain: "base-intento-1.firebaseapp.com",
-      databaseURL: "https://base-intento-1-default-rtdb.firebaseio.com",
-      projectId: "base-intento-1",
-      storageBucket: "base-intento-1.firebasestorage.app",
-      messagingSenderId: "742472198405",
-      appId: "1:742472198405:web:eebe6d5d78dc0c42916f6c"
-    };
+  const salaInput = document.getElementById("salaInput");
+  const yoSelect = document.getElementById("yoSelect");
+  const params = new URLSearchParams(location.search);
+  if (params.get("sala")) salaInput.value = params.get("sala").toUpperCase();
 
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
+  let estadoActual = null;
+  let salaActual = "";
+  let unsubscribeSala = null;
 
-    const params = new URLSearchParams(location.search);
-    const salaInput = document.getElementById("salaInput");
-    const yoSelect = document.getElementById("yoSelect");
-    if (params.get("sala")) salaInput.value = params.get("sala").toUpperCase();
+  function normalizarSala(valor) {
+    return valor.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  }
 
-    let estadoActual = null;
-    let salaActual = salaInput.value.trim();
+  function pintar(data, sala) {
+    estadoActual = data;
+    const yo = yoSelect.value;
+    document.getElementById("turnoTxt").textContent = data?.turnoActual ?? "-";
+    document.getElementById("verTxt").textContent = data?.version ?? 0;
+    document.getElementById("posTxt").textContent = JSON.stringify(data?.tablero?.fichas ?? {});
+    document.getElementById("btnMover").disabled = !data || data.turnoActual !== yo;
+    document.title = sala ? `Mesa ${sala} — Juego por turnos` : "Juego por turnos";
+  }
 
-    function pintar(data) {
-      estadoActual = data;
-      const yo = yoSelect.value;
-      document.getElementById("turnoTxt").textContent = data?.turnoActual ?? "-";
-      document.getElementById("verTxt").textContent = data?.version ?? 0;
-      document.getElementById("posTxt").textContent = JSON.stringify(data?.tablero?.fichas ?? {});
-      document.getElementById("btnMover").disabled = !data || data.turnoActual !== yo;
+  async function conectarSala(crearSiNoExiste = false) {
+    const nuevaSala = normalizarSala(salaInput.value);
+    if (!nuevaSala) return;
+
+    // 1. Cortar escucha de la mesa anterior
+    if (typeof unsubscribeSala === "function") {
+      unsubscribeSala();
+      unsubscribeSala = null;
     }
 
-    async function cargarSala() {
-      salaActual = salaInput.value.trim().toUpperCase();
-      const snap = await get(ref(db, `salas/${salaActual}`));
-      if (!snap.exists()) {
-        const inicial = {
-          turnoActual: "jugador1",
-          version: 1,
-          tablero: { fichas: { jugador1: 0, jugador2: 0 } }
-        };
-        await set(ref(db, `salas/${salaActual}`), inicial);
-        pintar(inicial);
-      } else {
-        pintar(snap.val());
+    // 2. Resetear estado local para no mezclar mesas
+    salaActual = nuevaSala;
+    salaInput.value = nuevaSala;
+    estadoActual = null;
+    pintar(null, nuevaSala);
+
+    // 3. Actualizar ?sala= en la barra de direcciones
+    const url = new URL(location.href);
+    url.searchParams.set("sala", nuevaSala);
+    history.replaceState({}, "", url);
+
+    const salaRef = ref(db, `salas/${nuevaSala}`);
+    const snap = await get(salaRef);
+
+    if (!snap.exists()) {
+      if (!crearSiNoExiste) {
+        document.getElementById("turnoTxt").textContent = "Sala no existe";
+        return;
       }
+      const inicial = {
+        turnoActual: "jugador1",
+        version: 1,
+        tablero: { fichas: { jugador1: 0, jugador2: 0 } }
+      };
+      await set(salaRef, inicial);
     }
 
-    document.getElementById("btnConectar").addEventListener("click", cargarSala);
-    document.getElementById("btnRefrescar").addEventListener("click", cargarSala);
-
-    document.getElementById("btnMover").addEventListener("click", async () => {
-      if (!estadoActual) return;
-      const yo = yoSelect.value;
-      const otro = yo === "jugador1" ? "jugador2" : "jugador1";
-      const fichas = { ...estadoActual.tablero.fichas };
-      fichas[yo] = (fichas[yo] ?? 0) + 1;
-
-      const siguiente = {
-        turnoActual: otro,
-        version: (estadoActual.version ?? 0) + 1,
-        tablero: { fichas }
-      };
-      await update(ref(db, `salas/${salaActual}`), siguiente);
-      pintar(siguiente);
+    // 4. Escuchar solo esta sala
+    unsubscribeSala = onValue(salaRef, (snapshot) => {
+      pintar(snapshot.exists() ? snapshot.val() : null, nuevaSala);
     });
+  }
 
-    cargarSala();
-  </script>
-</body>
-</html>
+  document.getElementById("btnConectar").addEventListener("click", () => conectarSala(false));
+  document.getElementById("btnRefrescar").addEventListener("click", () => conectarSala(false));
+  yoSelect.addEventListener("change", () => pintar(estadoActual, salaActual));
+
+  // Si quieres un botón extra "Crear mesa nueva" con id="btnCrear":
+  document.getElementById("btnCrear")?.addEventListener("click", () => conectarSala(true));
+
+  document.getElementById("btnMover").addEventListener("click", async () => {
+    if (!estadoActual || !salaActual) return;
+    const yo = yoSelect.value;
+    if (estadoActual.turnoActual !== yo) return;
+
+    const otro = yo === "jugador1" ? "jugador2" : "jugador1";
+    const fichas = { ...(estadoActual.tablero?.fichas ?? {}) };
+    fichas[yo] = (fichas[yo] ?? 0) + 1;
+
+    const siguiente = {
+      turnoActual: otro,
+      version: (estadoActual.version ?? 0) + 1,
+      tablero: { fichas }
+    };
+    await update(ref(db, `salas/${salaActual}`), siguiente);
+  });
+
+  conectarSala(true);
+</script>
