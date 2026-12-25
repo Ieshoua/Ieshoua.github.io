@@ -1,100 +1,285 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sala por turnos con Admin</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Catan Personalizado — Explorador, Navegantes y Sandbox</title>
   <style>
-    :root { font-family: system-ui, sans-serif; color-scheme: light dark; }
-    body { max-width: 720px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.4; }
-    .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
-    .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
-    input, select, button { padding: .5rem .75rem; border-radius: 6px; border: 1px solid #8886; font-size: .95rem; }
-    button { cursor: pointer; }
-    button.danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
-    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
-    .badge { display: inline-block; padding: .15rem .45rem; border-radius: 4px; font-size: .8rem; background: #2563eb22; color: #2563eb; }
-    .badge.admin { background: #d9770622; color: #d97706; }
-    .player-item { display: flex; justify-content: space-between; align-items: center; padding: .45rem 0; border-bottom: 1px solid #8883; }
-    .hidden { display: none; }
-    #msg { font-size: .9rem; min-height: 1.2rem; color: #d97706; }
+    :root {
+      --bg-ocean-1: #166ba0;
+      --bg-ocean-2: #0d4a75;
+      --player-accent: #e5b964;
+      --player-tint: rgba(229, 185, 100, 0.18);
+      --panel-bg: rgba(15, 23, 42, 0.92);
+      --panel-border: rgba(217, 179, 108, 0.45);
+      --gold: #e5b964;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --accent-blue: #38bdf8;
+      --radius: 12px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: radial-gradient(circle at 50% 40%, var(--bg-ocean-1), var(--bg-ocean-2)); color: var(--text-main); }
+    #game-container { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; touch-action: none; }
+    #game-container.panning { cursor: grabbing; }
+    #game-container.tool-active { cursor: crosshair; }
+    #board-svg { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    .hex-tile { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease; }
+    .hex-reveal { animation: flipReveal 0.45s ease-out; }
+    @keyframes flipReveal { 0% { opacity: 0.2; transform: scale(0.86); } 60% { opacity: 1; transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+    @keyframes ambientFishR { 0% { transform: translate(-90px, 6px); opacity: 0; } 15% { opacity: 0.92; } 85% { opacity: 0.92; } 100% { transform: translate(90px, -6px); opacity: 0; } }
+    @keyframes ambientFishL { 0% { transform: translate(90px, -6px) scaleX(-1); opacity: 0; } 15% { opacity: 0.92; } 85% { opacity: 0.92; } 100% { transform: translate(-90px, 6px) scaleX(-1); opacity: 0; } }
+    .ambient-fish-r { animation: ambientFishR 11s linear infinite; }
+    .ambient-fish-l { animation: ambientFishL 13s linear infinite; }
+    @keyframes tileFishSwim { 0% { transform: translate(-24px, 4px); opacity: 0; } 20% { opacity: 0.92; } 80% { opacity: 0.92; } 100% { transform: translate(24px, -4px); opacity: 0; } }
+    @keyframes tileFishSwimRev { 0% { transform: translate(24px, -6px) scaleX(-1); opacity: 0; } 20% { opacity: 0.92; } 80% { opacity: 0.92; } 100% { transform: translate(-24px, 6px) scaleX(-1); opacity: 0; } }
+    .tile-fish-r { animation: tileFishSwim 6.5s ease-in-out infinite; }
+    .tile-fish-l { animation: tileFishSwimRev 7.5s ease-in-out infinite; }
+    @keyframes smokeSwirlCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes smokeSwirlCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    .smoke-ring-cw { transform-box: fill-box; transform-origin: center; animation: smokeSwirlCW 7s linear infinite; }
+    .smoke-ring-ccw { transform-box: fill-box; transform-origin: center; animation: smokeSwirlCCW 9.5s linear infinite; }
+    @keyframes smokeWispPulse { 0%, 100% { opacity: 0.55; transform: scale(0.92); } 50% { opacity: 0.95; transform: scale(1.08); } }
+    .smoke-wisp-pulse { transform-box: fill-box; transform-origin: center; animation: smokeWispPulse 2.8s ease-in-out infinite; }
+
+    .vertex-hit { cursor: pointer; transition: r 0.15s ease, fill 0.15s ease, stroke 0.15s ease; }
+    .vertex-hit:hover { fill: rgba(255, 255, 255, 0.85) !important; stroke: var(--player-accent) !important; stroke-width: 2.5px !important; }
+    .edge-hit { cursor: pointer; transition: stroke 0.15s ease, stroke-opacity 0.15s ease; }
+    .edge-hit:hover { stroke: rgba(255, 255, 255, 0.85) !important; stroke-opacity: 0.9 !important; }
+
+    .hud-top-left { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 8px; z-index: 20; max-width: 345px; pointer-events: none; max-height: calc(100dvh - 115px); overflow-y: auto; padding-right: 4px; }
+    .hud-top-left > * { pointer-events: auto; }
+    .hud-top-right { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 20; max-width: 290px; }
+    .hud-bottom-center { position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; z-index: 20; padding: 8px 12px; background: var(--panel-bg); border: 1.5px solid var(--panel-border); border-radius: 16px; box-shadow: var(--shadow); backdrop-filter: blur(8px); max-width: 96vw; }
+
+    .card { background: var(--panel-bg); border: 1.5px solid var(--panel-border); border-radius: var(--radius); padding: 11px 13px; box-shadow: var(--shadow); backdrop-filter: blur(8px); }
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; color: var(--player-accent); display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--player-tint); color: var(--player-accent); border: 1px solid var(--panel-border); white-space: nowrap; }
+    .badge-green { background: rgba(34, 197, 94, 0.16); color: #4ade80; border-color: rgba(34, 197, 94, 0.4); }
+    .badge-blue { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+    .stat-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 5px; color: var(--text-muted); gap: 8px; }
+    .stat-row strong { color: var(--text-main); text-align: right; }
+
+    .btn { appearance: none; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(30, 41, 59, 0.92); color: var(--text-main); padding: 9px 13px; min-height: 40px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease; }
+    .btn:hover:not(:disabled) { background: rgba(51, 65, 85, 0.96); border-color: var(--player-accent); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.active { background: var(--player-accent); color: #0b1220; border-color: #ffffff; box-shadow: 0 0 14px var(--player-tint); font-weight: 800; }
+    .btn.can-do { border-color: #4ade80; box-shadow: 0 0 10px rgba(74, 222, 128, 0.42); color: #dcfce7; background: rgba(20, 83, 45, 0.55); }
+    .btn.cant-do { opacity: 0.42; border-color: rgba(255, 255, 255, 0.08); }
+    .btn-primary { background: var(--player-accent); color: #0b1220; border-color: rgba(255, 255, 255, 0.65); font-weight: 800; }
+    .btn-danger { background: rgba(185, 28, 28, 0.9); border-color: rgba(248, 113, 113, 0.6); color: #fff; }
+    .btn-sm { padding: 7px 11px; min-height: 36px; font-size: 12px; border-radius: 9px; }
+
+    .actions-menu-wrapper { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+    .actions-dropdown { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.98); border: 1.5px solid var(--player-accent); border-radius: 14px; padding: 10px; box-shadow: 0 18px 40px rgba(0,0,0,0.65); display: none; flex-direction: column; gap: 6px; min-width: 270px; z-index: 40; }
+    .actions-dropdown.open { display: flex; }
+    .actions-dropdown .btn { width: 100%; justify-content: space-between; min-height: 44px; }
+    .action-cost { font-size: 11px; opacity: 0.88; font-weight: 600; }
+
+    .shape-picker-bar { display: flex; align-items: center; gap: 4px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 4px 6px; }
+    .shape-variant-btn { width: 32px; height: 34px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(30, 41, 59, 0.85); color: var(--text-main); font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .shape-variant-btn.selected { background: var(--player-accent); color: #0b1220; border-color: #fff; }
+
+    .zoom-controls { position: absolute; bottom: calc(88px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 6px; z-index: 20; }
+    .zoom-controls .btn { width: 44px; height: 44px; justify-content: center; font-size: 18px; padding: 0; }
+    .res-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .res-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 8px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(255, 255, 255, 0.12); font-size: 12px; font-weight: 700; }
+    .phase-banner { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--player-tint); border: 1px solid var(--panel-border); font-size: 12px; line-height: 1.35; color: var(--text-main); }
+
+    #toast { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(-20px); background: rgba(15, 23, 42, 0.96); border: 1.5px solid var(--player-accent); color: var(--text-main); padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 120; text-align: center; max-width: 92vw; }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .modal-overlay { position: fixed; inset: 0; background: radial-gradient(circle at 50% 35%, rgba(15, 45, 72, 0.88), rgba(5, 14, 24, 0.94)); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 60; overflow-y: auto; }
+    .modal-overlay.hidden { display: none; }
+    .modal-box { width: 100%; max-width: 720px; background: rgba(15, 23, 42, 0.97); border: 1.5px solid var(--player-accent); border-radius: 16px; padding: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); max-height: 92dvh; overflow-y: auto; }
+    .setup-box { width: 100%; max-width: 960px; background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(229, 185, 100, 0.45); border-radius: 18px; padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); max-height: 94dvh; overflow-y: auto; }
+    .setup-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 12px; gap: 10px; }
+    .setup-header h1 { font-size: 22px; color: var(--gold); font-weight: 800; }
+    .option-group { background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 13px; margin-top: 10px; }
+    .option-group label.group-title { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--gold); font-weight: 700; margin-bottom: 8px; }
+    .row-flex { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select.select-input, input.text-input { width: 100%; padding: 9px 10px; min-height: 40px; border-radius: 8px; background: rgba(15, 23, 42, 0.9); color: var(--text-main); border: 1px solid rgba(229, 185, 100, 0.35); font-size: 13px; }
+    .player-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .error-msg { margin-top: 8px; font-size: 12px; color: #fca5a5; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.45); padding: 7px 10px; border-radius: 8px; display: none; }
+    .session-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(30,41,59,0.9); border: 1px solid rgba(229,185,100,0.4); font-size: 12px; cursor: pointer; }
+    .room-player-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; }
+    .building-label-bg { fill: rgba(15, 23, 42, 0.85); stroke: rgba(229, 185, 100, 0.65); stroke-width: 1; }
+    .building-label-txt { font-size: 10px; font-weight: 800; fill: #f8fafc; text-anchor: middle; }
+    #btn-toggle-hud { display: none; }
+    @media (max-width: 760px) {
+      .hud-top-right { display: none; }
+      #btn-toggle-hud { display: inline-flex; }
+      .hud-top-left { max-width: calc(100vw - 24px); max-height: 44dvh; }
+      .hud-top-left.collapsed .card:not(#hud-header-card) { display: none; }
+      .hud-bottom-center { width: calc(100vw - 16px); gap: 6px; padding: 8px; border-radius: 18px; }
+      .zoom-controls { bottom: calc(116px + env(safe-area-inset-bottom)); }
+    }
   </style>
 </head>
 <body>
-  <h1>Mesa por turnos</h1>
-  <p id="msg"></p>
+  <div id="toast"></div>
 
-  <!-- PANTALLA 1: Crear o unirse -->
-  <div id="vistaLobby" class="card">
-    <h3>Entrar o crear sala</h3>
-    <div class="row">
-      <input id="inSala" placeholder="Nombre de la sala (ej. MESA1)" />
-      <input id="inPass" type="password" placeholder="Contraseña de la sala" />
-      <input id="inNombre" placeholder="Tu nombre en la partida" />
+  <div id="game-container">
+    <svg id="board-svg" xmlns="http://www.w3.org/2000/svg">
+      <defs id="svg-defs">
+        <filter id="smoke-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.1" /></filter>
+        <radialGradient id="fog-grad" cx="50%" cy="45%" r="60%"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#1e293b"/></radialGradient>
+        <radialGradient id="ocean-grad" cx="50%" cy="50%" r="70%"><stop offset="0%" stop-color="#1c78b3"/><stop offset="100%" stop-color="#0f517d"/></radialGradient>
+      </defs>
+      <g id="ambient-sea-layer"></g>
+      <g id="viewport-group"></g>
+    </svg>
+
+    <div class="hud-top-left" id="hud-top-left">
+      <div class="card" id="hud-header-card">
+        <div class="brand-title" style="justify-content:space-between;">
+          <span style="display:flex; align-items:center; gap:8px;">⬢ Catan <span id="mode-badge" class="badge">19 losetas</span></span>
+          <button class="btn btn-sm" id="btn-toggle-hud" type="button">▾</button>
+        </div>
+        <div class="stat-row"><span>Sala online:</span><strong id="online-room-lbl">Local</strong></div>
+        <div class="stat-row"><span>Mi asiento:</span><strong id="online-me-lbl">—</strong></div>
+        <div class="stat-row"><span>Losetas descubiertas:</span><strong id="tile-counter">19 / 19</strong></div>
+        <div class="stat-row"><span>Turno:</span><strong id="turn-indicator">—</strong></div>
+        <div id="phase-banner" class="phase-banner" style="display:none;"></div>
+        <div class="row-flex" style="margin-top:10px;">
+          <button class="btn btn-sm btn-primary" id="btn-open-room">🌐 Sala</button>
+          <button class="btn btn-sm" id="btn-open-setup">⚙️ Menú</button>
+          <button class="btn btn-sm" id="btn-regenerate">🎲 Regenerar</button>
+        </div>
+      </div>
+
+      <div class="card" id="resources-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:12px; font-weight:700; color:var(--player-accent);">Recursos y Puntos</span>
+          <span id="vp-badge" class="badge badge-green">0 PV</span>
+        </div>
+        <div class="res-grid" id="resource-bar"></div>
+        <div class="row-flex" style="margin-top:10px;">
+          <button class="btn btn-sm btn-primary" id="btn-roll-dice" style="flex:1; justify-content:center;">🎲 Tirar Dados</button>
+          <button class="btn btn-sm" id="btn-end-turn">Pasar Turno →</button>
+        </div>
+        <div id="dice-result" style="font-size:12px; color:var(--text-muted); margin-top:6px; text-align:center;"></div>
+      </div>
     </div>
-    <div class="row">
-      <button id="btnCrear" class="primary">Crear sala (ser Admin)</button>
-      <button id="btnEntrar">Entrar a sala</button>
+
+    <div class="hud-top-right">
+      <div class="card" style="font-size:11px; line-height:1.5;">
+        <div style="font-weight:700; color:var(--player-accent); margin-bottom:4px;">Multijugador por turnos</div>
+        <div style="color:var(--text-muted);">• Contraseña por nombre (SHA-256)</div>
+        <div style="color:var(--text-muted);">• Guarda múltiples perfiles en el celular</div>
+        <div style="color:var(--text-muted);">• Admin transfiere datos sin cambiar nombre</div>
+      </div>
+    </div>
+
+    <div class="zoom-controls">
+      <button class="btn btn-sm" id="btn-zoom-in">+</button>
+      <button class="btn btn-sm" id="btn-zoom-out">−</button>
+      <button class="btn btn-sm" id="btn-zoom-reset">⌖</button>
+    </div>
+
+    <div class="hud-bottom-center" id="bottom-hud">
+      <button class="btn active" data-tool="pan">✋ Mover</button>
+      <div class="actions-menu-wrapper" id="actions-menu-wrapper">
+        <button class="btn btn-primary" id="btn-toggle-actions">📋 Acciones ▾</button>
+        <div class="actions-dropdown" id="actions-dropdown">
+          <button class="btn" data-tool="settlement" id="act-settlement"><span>🏠 Poblado</span><span class="action-cost">1🌲 1🧱 1🐑 1🌾</span></button>
+          <button class="btn" data-tool="city" id="act-city"><span>🏰 Ciudad</span><span class="action-cost">2🌾 3⛰️</span></button>
+          <button class="btn" data-tool="road" id="act-road"><span>🛣️ Camino</span><span class="action-cost">1🌲 1🧱</span></button>
+          <button class="btn" data-tool="ship" id="act-ship"><span>⛵ Barco</span><span class="action-cost">1🌲 1🐑</span></button>
+        </div>
+      </div>
+      <div class="shape-picker-bar" id="quick-shape-bar"></div>
+      <span id="active-tool-badge" class="badge">Herramienta: Mover</span>
     </div>
   </div>
 
-  <!-- PANTALLA 2: Dentro de la sala -->
-  <div id="vistaSala" class="hidden">
-    <div class="card">
-      <div class="row" style="justify-content: space-between;">
-        <div>
-          <strong>Sala:</strong> <span id="lblSala">-</span> |
-          <strong>Yo:</strong> <span id="lblYo">-</span>
-          <span id="lblAdminBadge" class="badge admin hidden">ADMIN</span>
+  <!-- MODAL DE SALA MULTIJUGADOR -->
+  <div id="room-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="color:var(--gold); font-size:18px;">🌐 Sala Online (Admin + Contraseña por Nombre)</h2>
+        <button class="btn btn-sm" id="btn-close-room">✕</button>
+      </div>
+
+      <div id="room-msg" class="error-msg" style="display:none;"></div>
+
+      <div class="option-group">
+        <label class="group-title">1. Sala y Contraseña de Sala</label>
+        <div class="row-flex">
+          <input id="room-name" class="text-input" placeholder="Nombre de sala (ej. CATAN1)" style="flex:1; min-width:140px;" />
+          <input id="room-pass" type="password" class="text-input" placeholder="Contraseña de la sala" style="flex:1; min-width:140px;" />
         </div>
-        <button id="btnSalirVista">Cambiar de sala</button>
+        <div class="row-flex" style="margin-top:8px;">
+          <input id="player-name" class="text-input" placeholder="Tu nombre en la partida" style="flex:1; min-width:140px;" />
+          <input id="player-pass" type="password" class="text-input" placeholder="Contraseña de tu nombre" style="flex:1; min-width:140px;" />
+        </div>
+        <div class="row-flex" style="margin-top:10px;">
+          <button class="btn btn-primary" id="btn-room-create">Crear sala (Admin)</button>
+          <button class="btn" id="btn-room-join">Entrar / Cambiar a este nombre</button>
+          <button class="btn btn-sm" id="btn-room-switch-mode">Salir de sesión actual</button>
+        </div>
+        <div id="saved-sessions-box" style="margin-top:10px;"></div>
       </div>
-      <p>
-        <strong>Turno de:</strong> <span id="lblTurno">-</span> |
-        <strong>Versión:</strong> <span id="lblVersion">0</span>
-      </p>
-      <div class="row">
-        <button id="btnJugarTurno" class="primary" disabled>Avanzar +1 y pasar turno</button>
+
+      <div id="room-connected-panel" class="option-group" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label class="group-title" style="margin:0;">Jugadores en la sala</label>
+          <button class="btn btn-sm btn-primary" id="btn-room-sync-now">⬆️ Subir tablero actual</button>
+        </div>
+        <div id="room-players-list" style="margin-top:8px;"></div>
+
+        <div id="room-admin-panel" style="display:none; margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+          <label class="group-title">Panel de Administrador</label>
+          <div class="row-flex">
+            <select id="admin-origin" class="select-input" style="flex:1;"></select>
+            <select id="admin-dest" class="select-input" style="flex:1;"></select>
+            <button class="btn btn-sm btn-primary" id="btn-admin-transfer">Transferir datos (mantiene nombre destino)</button>
+          </div>
+          <div class="row-flex" style="margin-top:8px;">
+            <select id="admin-new-admin" class="select-input" style="flex:1;"></select>
+            <button class="btn btn-sm" id="btn-admin-grant">Ceder Admin</button>
+            <button class="btn btn-sm btn-danger" id="btn-admin-destroy">Destruir sala</button>
+          </div>
+        </div>
       </div>
     </div>
+  </div>
 
-    <div class="card">
-      <h3>Jugadores</h3>
-      <div id="listaJugadores"></div>
-    </div>
-
-    <!-- PANEL EXCLUSIVO DE ADMINISTRADOR -->
-    <div id="panelAdmin" class="card hidden">
-      <h3>Panel de Administrador</h3>
-      <div class="row">
-        <label>Origen (se va):</label>
-        <select id="selOrigen"></select>
-        <label>Destino (recibe datos):</label>
-        <select id="selDestino"></select>
-        <button id="btnTransferir">Transferir datos y eliminar origen</button>
+  <!-- MODAL DE CONFIGURACIÓN RÁPIDA -->
+  <div id="setup-modal" class="modal-overlay hidden">
+    <div class="setup-box">
+      <div class="setup-header">
+        <div><h1>⬢ Configuración de Tablero</h1></div>
+        <button class="btn btn-sm" id="btn-close-setup">✕</button>
       </div>
-      <div class="row">
-        <label>Dar poderes de Admin a:</label>
-        <select id="selNuevoAdmin"></select>
-        <button id="btnDarAdmin">Ceder Admin</button>
+      <div class="row-flex">
+        <label style="flex:1;">Jugadores: <input type="number" id="cfg-players" min="1" max="12" value="4" class="text-input" /></label>
+        <label style="flex:1;">Tamaño:
+          <select id="cfg-size" class="select-input">
+            <option value="classic">19 losetas</option>
+            <option value="hex6">30 losetas</option>
+            <option value="large">40 losetas</option>
+            <option value="verylarge">51 losetas</option>
+            <option value="extreme">61 losetas</option>
+          </select>
+        </label>
       </div>
-      <div class="row">
-        <button id="btnDestruirSala" class="danger">Destruir sala (borrar todo)</button>
+      <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+        <button class="btn btn-primary" id="btn-apply-setup">Aplicar y regenerar</button>
       </div>
-    </div>
-
-    <div class="card">
-      <h3>Historial reciente</h3>
-      <ul id="listaLog" style="margin:0; padding-left:1.2rem; font-size:.9rem;"></ul>
     </div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import {
-      getDatabase, ref, get, set, update, remove, onValue, runTransaction
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+    import { getDatabase, ref, get, set, update, remove, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
+    // PEGA AQUÍ TU firebaseConfig DE base-intento-1
     const firebaseConfig = {
       apiKey: "AIzaSyADdlyS2xwu7PW64dg4jM-L_OHwcnzAv4M",
       authDomain: "base-intento-1.firebaseapp.com",
@@ -105,332 +290,516 @@
       appId: "1:742472198405:web:eebe6d5d78dc0c42916f6c"
     };
 
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
+    const firebaseReady = !String(firebaseConfig.apiKey).includes("PEGA_TU_FIREBASE_CONFIG_AQUI");
+    const db = firebaseReady ? getDatabase(initializeApp(firebaseConfig)) : null;
+
+    const HEX_SIZE = 54, SQRT3 = Math.sqrt(3), MAX_SHAPE_VARIANTS = 8;
+    const DIRS = [{ q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 }, { q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 }];
+    const SIZE_PRESETS = {
+      classic: { total: 19, deserts: 1, counts: { wood: 4, sheep: 4, wheat: 4, brick: 3, ore: 3 } },
+      hex6: { total: 30, deserts: 2, counts: { wood: 6, sheep: 6, wheat: 6, brick: 5, ore: 5 } },
+      large: { total: 40, deserts: 2, counts: { wood: 8, sheep: 8, wheat: 8, brick: 7, ore: 7 } },
+      verylarge: { total: 51, deserts: 3, counts: { wood: 10, sheep: 10, wheat: 10, brick: 9, ore: 9 } },
+      extreme: { total: 61, deserts: 3, counts: { wood: 12, sheep: 12, wheat: 12, brick: 11, ore: 11 } },
+    };
+    const TERRAINS = {
+      wood: { name: "Bosque", color: "#2e6f40", stroke: "#1f4e2c", icon: "🌲", res: "wood" },
+      brick: { name: "Colinas", color: "#b85636", stroke: "#873c24", icon: "🧱", res: "brick" },
+      sheep: { name: "Pastos", color: "#7fb347", stroke: "#5c8531", icon: "🐑", res: "sheep" },
+      wheat: { name: "Campos", color: "#e2b53e", stroke: "#b38c26", icon: "🌾", res: "wheat" },
+      ore: { name: "Montañas", color: "#6d7885", stroke: "#4c545e", icon: "⛰️", res: "ore" },
+      desert: { name: "Desierto", color: "#d6c096", stroke: "#a8936d", icon: "🏜️", res: null },
+      water: { name: "Agua", color: "#166ba0", stroke: "#0f517d", icon: "", res: null },
+    };
+    const RES_KEYS = ["wood", "brick", "sheep", "wheat", "ore"];
+    const RES_ICONS = { wood: "🌲", brick: "🧱", sheep: "🐑", wheat: "🌾", ore: "⛰️" };
+    const PRESET_COLORS = ["#ef4444", "#3b82f6", "#f1f5f9", "#f97316", "#22c55e", "#a855f7", "#06b6d4", "#eab308", "#ec4899", "#14b8a6", "#84cc16", "#f43f5e"];
+
+    const config = { size: "classic", deserts: 1, robbers: 1, robberColor: "#090d16", playerCount: 4, selectedShapeVariant: 0 };
+    const state = {
+      tiles: new Map(), robberTiles: new Set(), ports: [], vertices: new Map(), edges: new Map(),
+      players: [], currentPlayer: 0, turnNumber: 1, hasRolledThisTurn: false, pendingRobberMoves: 0, phase: "playing",
+      tool: "pan", cam: { x: 0, y: 0, zoom: 1 }, isPanning: false, panStart: { x: 0, y: 0 },
+      online: { sala: "", myPlayerId: null, myName: "", version: 0, unsub: null, lastAppliedVersion: -1, data: null }
+    };
 
     const $ = (id) => document.getElementById(id);
-    const STORAGE_KEY = (sala) => `mesa_player_${sala}`;
-
-    let salaActual = "";
-    let miId = null;
-    let estado = null;
-    let unsub = null;
-
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const el = (tag, attrs = {}) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+    const keyQR = (q, r) => `${q},${r}`;
+    const hexToPixel = (q, r) => ({ x: HEX_SIZE * SQRT3 * (q + r / 2), y: HEX_SIZE * 1.5 * r });
+    const hexCorners = (q, r) => { const c = hexToPixel(q, r); return Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 180) * (60 * i - 30); return { x: c.x + HEX_SIZE * Math.cos(a), y: c.y + HEX_SIZE * Math.sin(a) }; }); };
+    const roundCoord = (n) => Math.round(n * 10) / 10;
+    const vKey = (x, y) => `${roundCoord(x)},${roundCoord(y)}`;
+    const eKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
     const normSala = (s) => s.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     const normNombre = (s) => s.trim().replace(/\s+/g, " ");
-    const setMsg = (txt) => { $("msg").textContent = txt; };
 
-    function limpiarSuscripcion() {
-      if (typeof unsub === "function") { unsub(); unsub = null; }
+    function showToast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove("show"), 3200); }
+    function setRoomMsg(msg) { const e = $("room-msg"); e.textContent = msg; e.style.display = msg ? "block" : "none"; }
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
     }
 
-    function obtenerSiguienteTurno(orden, actualId) {
-      if (!orden || orden.length === 0) return null;
-      const idx = orden.indexOf(actualId);
-      if (idx === -1) return orden[0];
-      return orden[(idx + 1) % orden.length];
+    // Multi-sesión por dispositivo: guarda { [nombreLower]: playerId } sin perder anteriores
+    const sessionsKey = (sala) => `catan_sessions_${sala}`;
+    function loadDeviceSessions(sala) { try { return JSON.parse(localStorage.getItem(sessionsKey(sala)) || "{}"); } catch { return {}; } }
+    function saveDeviceSession(sala, nombre, playerId) {
+      const map = loadDeviceSessions(sala);
+      map[nombre.toLowerCase()] = { nombre, playerId };
+      localStorage.setItem(sessionsKey(sala), JSON.stringify(map));
     }
 
-    function agregarLogLocal(logs, texto) {
-      const lista = Array.isArray(logs) ? [...logs] : [];
-      lista.unshift(texto);
-      return lista.slice(0, 12);
-    }
-
-    function mostrarLobby() {
-      limpiarSuscripcion();
-      salaActual = "";
-      estado = null;
-      $("vistaLobby").classList.remove("hidden");
-      $("vistaSala").classList.add("hidden");
-    }
-
-    function render(data) {
-      estado = data;
-      if (!data) {
-        mostrarLobby();
-        setMsg("La sala fue destruida o ya no existe.");
-        return;
-      }
-
-      const jugadores = data.jugadores || {};
-      const yo = jugadores[miId];
-      if (!yo) {
-        mostrarLobby();
-        setMsg("Tu jugador ya no está en la sala.");
-        return;
-      }
-
-      const soyAdmin = data.adminId === miId;
-      $("vistaLobby").classList.add("hidden");
-      $("vistaSala").classList.remove("hidden");
-
-      $("lblSala").textContent = salaActual;
-      $("lblYo").textContent = yo.nombre;
-      $("lblAdminBadge").classList.toggle("hidden", !soyAdmin);
-      $("lblVersion").textContent = data.version ?? 0;
-
-      const turnoNombre = jugadores[data.turnoActual]?.nombre ?? "-";
-      $("lblTurno").textContent = turnoNombre;
-      $("btnJugarTurno").disabled = data.turnoActual !== miId;
-
-      // Lista de jugadores
-      const cont = $("listaJugadores");
-      cont.innerHTML = "";
-      const orden = (data.ordenTurnos || []).filter((id) => jugadores[id]);
-      for (const id of orden) {
-        const j = jugadores[id];
-        const div = document.createElement("div");
-        div.className = "player-item";
-        const esTurno = data.turnoActual === id ? " ⬅ turno" : "";
-        const esAdmin = data.adminId === id ? ' <span class="badge admin">ADMIN</span>' : "";
-        div.innerHTML = `
-          <span>
-            <strong>${j.nombre}</strong>${esAdmin}
-            — Puntos: <code>${j.datosJuego?.puntos ?? 0}</code>${esTurno}
-          </span>
-        `;
-        if (soyAdmin && id !== miId) {
-          const btnDel = document.createElement("button");
-          btnDel.textContent = "Eliminar";
-          btnDel.className = "danger";
-          btnDel.onclick = () => eliminarJugador(id);
-          div.appendChild(btnDel);
-        }
-        cont.appendChild(div);
-      }
-
-      // Panel Admin
-      $("panelAdmin").classList.toggle("hidden", !soyAdmin);
-      if (soyAdmin) {
-        const opciones = orden.map((id) => `<option value="${id}">${jugadores[id].nombre}</option>`).join("");
-        $("selOrigen").innerHTML = opciones;
-        $("selDestino").innerHTML = opciones;
-        $("selNuevoAdmin").innerHTML = orden
-          .filter((id) => id !== miId)
-          .map((id) => `<option value="${id}">${jugadores[id].nombre}</option>`)
-          .join("");
-      }
-
-      // Historial
-      const ul = $("listaLog");
-      ul.innerHTML = "";
-      (data.historial || []).forEach((linea) => {
-        const li = document.createElement("li");
-        li.textContent = linea;
-        ul.appendChild(li);
+    function renderSavedSessionsUI(sala) {
+      const box = $("saved-sessions-box"); box.innerHTML = "";
+      const map = loadDeviceSessions(sala);
+      const entries = Object.values(map);
+      if (!entries.length) return;
+      const lbl = document.createElement("div"); lbl.style.fontSize = "11px"; lbl.style.color = "var(--text-muted)"; lbl.textContent = "Perfiles guardados en este dispositivo (requieren contraseña):";
+      box.appendChild(lbl);
+      const wrap = document.createElement("div"); wrap.className = "row-flex"; wrap.style.marginTop = "6px";
+      entries.forEach((s) => {
+        const chip = document.createElement("button"); chip.type = "button"; chip.className = "session-chip"; chip.textContent = `👤 ${s.nombre}`;
+        chip.addEventListener("click", () => { $("player-name").value = s.nombre; $("player-pass").focus(); });
+        wrap.appendChild(chip);
       });
+      box.appendChild(wrap);
     }
 
-    function suscribirSala(sala) {
-      limpiarSuscripcion();
-      salaActual = sala;
-      const url = new URL(location.href);
-      url.searchParams.set("sala", sala);
-      history.replaceState({}, "", url);
+    function shuffle(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-      unsub = onValue(ref(db, `salas/${sala}`), (snap) => {
-        render(snap.exists() ? snap.val() : null);
+    function newBoard() {
+      const preset = SIZE_PRESETS[config.size] || SIZE_PRESETS.classic;
+      const pool = [];
+      for (const [t, c] of Object.entries(preset.counts)) for (let i = 0; i < c; i++) pool.push(t);
+      for (let i = 0; i < preset.deserts; i++) pool.push("desert");
+      const terrains = shuffle(pool);
+      const nums = shuffle([2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12]);
+
+      let radius = 0; while (1 + 3 * radius * (radius + 1) < preset.total) radius++;
+      const coords = [];
+      for (let q = -radius; q <= radius; q++) for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++) coords.push({ q, r });
+      coords.sort((a, b) => { const pa = hexToPixel(a.q, a.r), pb = hexToPixel(b.q, b.r); return (pa.x*pa.x+pa.y*pa.y) - (pb.x*pb.x+pb.y*pb.y); });
+
+      state.tiles = new Map(); state.robberTiles = new Set();
+      coords.slice(0, preset.total).forEach((c, i) => {
+        const t = terrains[i % terrains.length];
+        state.tiles.set(keyQR(c.q, c.r), { q: c.q, r: c.r, terrain: t, number: t === "desert" ? null : (nums[i % nums.length]), revealed: true });
+        if (t === "desert" && state.robberTiles.size < config.robbers) state.robberTiles.add(keyQR(c.q, c.r));
       });
+      if (!state.robberTiles.size && coords.length) state.robberTiles.add(keyQR(coords[0].q, coords[0].r));
+
+      state.players = Array.from({ length: config.playerCount }, (_, i) => ({
+        id: i, name: `Jugador ${i + 1}`, color: PRESET_COLORS[i % PRESET_COLORS.length],
+        resources: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 }, vp: 0
+      }));
+      state.currentPlayer = 0; state.turnNumber = 1; state.hasRolledThisTurn = false; state.pendingRobberMoves = 0;
+      rebuildGraph(); centerCamera(); updateHUD(); renderBoard();
     }
 
-    // 1. Crear sala (el primero es Admin)
-    $("btnCrear").addEventListener("click", async () => {
-      const sala = normSala($("inSala").value);
-      const password = $("inPass").value;
-      const nombre = normNombre($("inNombre").value);
-      if (!sala || !password || !nombre) return setMsg("Completa sala, contraseña y nombre.");
-
-      const salaRef = ref(db, `salas/${sala}`);
-      const snap = await get(salaRef);
-      if (snap.exists()) return setMsg("Esa sala ya existe. Usa 'Entrar a sala'.");
-
-      const id = crypto.randomUUID();
-      const inicial = {
-        password,
-        adminId: id,
-        turnoActual: id,
-        version: 1,
-        ordenTurnos: [id],
-        jugadores: {
-          [id]: {
-            nombre,
-            datosJuego: { puntos: 0 } // Aquí agregas tus recursos, casilla, cartas, etc.
+    function rebuildGraph() {
+      const prevB = new Map(), prevR = new Map(), prevS = new Map();
+      state.vertices.forEach((v, k) => { if (v.building) prevB.set(k, v.building); });
+      state.edges.forEach((e, k) => { if (e.road) prevR.set(k, e.road); if (e.ship) prevS.set(k, e.ship); });
+      state.vertices = new Map(); state.edges = new Map();
+      state.tiles.forEach((tile, tk) => {
+        const cs = hexCorners(tile.q, tile.r).map((c) => {
+          const k = vKey(c.x, c.y);
+          if (!state.vertices.has(k)) state.vertices.set(k, { key: k, x: c.x, y: c.y, hexKeys: [], building: prevB.get(k) || null });
+          state.vertices.get(k).hexKeys.push(tk);
+          return k;
+        });
+        for (let i = 0; i < 6; i++) {
+          const k1 = cs[i], k2 = cs[(i + 1) % 6], ek = eKey(k1, k2);
+          if (!state.edges.has(ek)) {
+            const v1 = state.vertices.get(k1), v2 = state.vertices.get(k2);
+            state.edges.set(ek, { key: ek, v1: k1, v2: k2, x1: v1.x, y1: v1.y, x2: v2.x, y2: v2.y, hexKeys: [], road: prevR.get(ek) || null, ship: prevS.get(ek) || null });
           }
-        },
-        historial: [`${nombre} creó la sala (Admin).`]
-      };
-
-      await set(salaRef, inicial);
-      miId = id;
-      localStorage.setItem(STORAGE_KEY(sala), id);
-      setMsg("");
-      suscribirSala(sala);
-    });
-
-    // 2. Entrar a sala existente
-    $("btnEntrar").addEventListener("click", async () => {
-      const sala = normSala($("inSala").value);
-      const password = $("inPass").value;
-      const nombre = normNombre($("inNombre").value);
-      if (!sala || !password) return setMsg("Ingresa sala y contraseña.");
-
-      const salaRef = ref(db, `salas/${sala}`);
-      const snap = await get(salaRef);
-      if (!snap.exists()) return setMsg("La sala no existe.");
-
-      const data = snap.val();
-      if (data.password !== password) return setMsg("Contraseña incorrecta.");
-
-      // Si este dispositivo ya estaba registrado en la sala, reconecta directo
-      const guardado = localStorage.getItem(STORAGE_KEY(sala));
-      if (guardado && data.jugadores?.[guardado]) {
-        miId = guardado;
-        setMsg("");
-        suscribirSala(sala);
-        return;
-      }
-
-      if (!nombre) return setMsg("Escribe el nombre que usarás en la partida.");
-
-      // Evitar nombres repetidos (sin importar mayúsculas/minúsculas)
-      const yaExisteNombre = Object.values(data.jugadores || {}).some(
-        (j) => j.nombre.toLowerCase() === nombre.toLowerCase()
-      );
-      if (yaExisteNombre) return setMsg("Ese nombre ya está en uso en esta sala.");
-
-      const id = crypto.randomUUID();
-      await runTransaction(salaRef, (actual) => {
-        if (!actual) return actual;
-        actual.jugadores = actual.jugadores || {};
-        const repetido = Object.values(actual.jugadores).some(
-          (j) => j.nombre.toLowerCase() === nombre.toLowerCase()
-        );
-        if (repetido) return; // aborta si alguien tomó el nombre al mismo tiempo
-        actual.jugadores[id] = { nombre, datosJuego: { puntos: 0 } };
-        actual.ordenTurnos = [...(actual.ordenTurnos || []), id];
-        actual.version = (actual.version ?? 0) + 1;
-        actual.historial = agregarLogLocal(actual.historial, `${nombre} se unió a la sala.`);
-        return actual;
-      });
-
-      miId = id;
-      localStorage.setItem(STORAGE_KEY(sala), id);
-      setMsg("");
-      suscribirSala(sala);
-    });
-
-    // 3. Jugar turno (ejemplo de acción)
-    $("btnJugarTurno").addEventListener("click", async () => {
-      if (!estado || estado.turnoActual !== miId) return;
-      const orden = (estado.ordenTurnos || []).filter((id) => estado.jugadores?.[id]);
-      const siguiente = obtenerSiguienteTurno(orden, miId);
-      const misDatos = estado.jugadores[miId].datosJuego || { puntos: 0 };
-      const nuevosPuntos = (misDatos.puntos ?? 0) + 1;
-
-      await update(ref(db, `salas/${salaActual}`), {
-        [`jugadores/${miId}/datosJuego/puntos`]: nuevosPuntos,
-        turnoActual: siguiente,
-        version: (estado.version ?? 0) + 1,
-        historial: agregarLogLocal(
-          estado.historial,
-          `${estado.jugadores[miId].nombre} jugó su turno (+1 punto).`
-        )
-      });
-    });
-
-    // 4. ADMIN: Eliminar jugador
-    async function eliminarJugador(targetId) {
-      if (!estado || estado.adminId !== miId) return;
-      const nombre = estado.jugadores[targetId]?.nombre;
-      if (!confirm(`¿Eliminar a ${nombre} de la sala?`)) return;
-
-      const nuevoOrden = (estado.ordenTurnos || []).filter((id) => id !== targetId && estado.jugadores?.[id]);
-      const nuevoTurno = estado.turnoActual === targetId
-        ? obtenerSiguienteTurno(estado.ordenTurnos, targetId)
-        : estado.turnoActual;
-
-      await update(ref(db, `salas/${salaActual}`), {
-        [`jugadores/${targetId}`]: null,
-        ordenTurnos: nuevoOrden,
-        turnoActual: nuevoOrden.includes(nuevoTurno) ? nuevoTurno : (nuevoOrden[0] ?? null),
-        version: (estado.version ?? 0) + 1,
-        historial: agregarLogLocal(estado.historial, `Admin eliminó a ${nombre}.`)
-      });
-    }
-
-    // 5. ADMIN: Transferir datosJuego de origen -> destino (conservando el nombre del destino)
-    $("btnTransferir").addEventListener("click", async () => {
-      if (!estado || estado.adminId !== miId) return;
-      const origenId = $("selOrigen").value;
-      const destinoId = $("selDestino").value;
-      if (!origenId || !destinoId || origenId === destinoId) {
-        return setMsg("Elige dos jugadores distintos.");
-      }
-
-      const origen = estado.jugadores[origenId];
-      const destino = estado.jugadores[destinoId];
-      if (!origen || !destino) return;
-
-      const nuevoOrden = (estado.ordenTurnos || []).filter((id) => id !== origenId);
-      const nuevoTurno = estado.turnoActual === origenId ? destinoId : estado.turnoActual;
-      const nuevoAdmin = estado.adminId === origenId ? destinoId : estado.adminId;
-
-      await update(ref(db, `salas/${salaActual}`), {
-        [`jugadores/${destinoId}/datosJuego`]: origen.datosJuego || {},
-        [`jugadores/${origenId}`]: null,
-        ordenTurnos: nuevoOrden,
-        turnoActual: nuevoTurno,
-        adminId: nuevoAdmin,
-        version: (estado.version ?? 0) + 1,
-        historial: agregarLogLocal(
-          estado.historial,
-          `Admin pasó los datos de ${origen.nombre} a ${destino.nombre}.`
-        )
-      });
-      setMsg("");
-    });
-
-    // 6. ADMIN: Ceder poderes de Admin
-    $("btnDarAdmin").addEventListener("click", async () => {
-      if (!estado || estado.adminId !== miId) return;
-      const nuevoAdminId = $("selNuevoAdmin").value;
-      if (!nuevoAdminId || !estado.jugadores[nuevoAdminId]) return;
-
-      await update(ref(db, `salas/${salaActual}`), {
-        adminId: nuevoAdminId,
-        version: (estado.version ?? 0) + 1,
-        historial: agregarLogLocal(
-          estado.historial,
-          `${estado.jugadores[miId].nombre} cedió Admin a ${estado.jugadores[nuevoAdminId].nombre}.`
-        )
-      });
-    });
-
-    // 7. ADMIN: Destruir sala
-    $("btnDestruirSala").addEventListener("click", async () => {
-      if (!estado || estado.adminId !== miId) return;
-      if (!confirm(`¿Borrar definitivamente la sala ${salaActual} y todos sus datos?`)) return;
-      await remove(ref(db, `salas/${salaActual}`));
-      localStorage.removeItem(STORAGE_KEY(salaActual));
-    });
-
-    $("btnSalirVista").addEventListener("click", mostrarLobby);
-
-    // Auto-reconexión si el URL ya trae ?sala= y el dispositivo recuerda su jugador
-    const params = new URLSearchParams(location.search);
-    const salaUrl = normSala(params.get("sala") || "");
-    if (salaUrl) {
-      $("inSala").value = salaUrl;
-      const guardado = localStorage.getItem(STORAGE_KEY(salaUrl));
-      if (guardado) {
-        const snap = await get(ref(db, `salas/${salaUrl}`));
-        if (snap.exists() && snap.val().jugadores?.[guardado]) {
-          miId = guardado;
-          suscribirSala(salaUrl);
+          state.edges.get(ek).hexKeys.push(tk);
         }
+      });
+    }
+
+    function serializeBoardSnapshot() {
+      return {
+        config: { ...config },
+        tiles: [...state.tiles.entries()],
+        robberTiles: [...state.robberTiles],
+        buildings: [...state.vertices.entries()].filter(([, v]) => v.building).map(([k, v]) => [k, v.building]),
+        routes: [...state.edges.entries()].filter(([, e]) => e.road || e.ship).map(([k, e]) => [k, { road: e.road, ship: e.ship }]),
+        currentPlayer: state.currentPlayer,
+        turnNumber: state.turnNumber,
+        hasRolledThisTurn: state.hasRolledThisTurn,
+        pendingRobberMoves: state.pendingRobberMoves
+      };
+    }
+
+    function applyBoardSnapshot(snap) {
+      if (!snap) return;
+      if (snap.config) Object.assign(config, snap.config);
+      state.tiles = new Map(snap.tiles || []);
+      state.robberTiles = new Set(snap.robberTiles || []);
+      state.currentPlayer = snap.currentPlayer ?? 0;
+      state.turnNumber = snap.turnNumber ?? 1;
+      state.hasRolledThisTurn = !!snap.hasRolledThisTurn;
+      state.pendingRobberMoves = snap.pendingRobberMoves ?? 0;
+      rebuildGraph();
+      (snap.buildings || []).forEach(([k, b]) => { const v = state.vertices.get(k); if (v) v.building = b; });
+      (snap.routes || []).forEach(([k, r]) => { const e = state.edges.get(k); if (e) { e.road = r.road || null; e.ship = r.ship || null; } });
+      updateHUD(); renderBoard();
+    }
+
+    async function pushRoomBoard(logText = "") {
+      if (!db || !state.online.sala) return;
+      const nextVer = (state.online.version || 0) + 1;
+      const snap = serializeBoardSnapshot();
+      const updates = {
+        [`salas/${state.online.sala}/tablero`]: snap,
+        [`salas/${state.online.sala}/version`]: nextVer,
+        [`salas/${state.online.sala}/lastWriter`]: state.online.myPlayerId || ""
+      };
+      if (logText && state.online.data?.historial) {
+        updates[`salas/${state.online.sala}/historial`] = [logText, ...(state.online.data.historial || [])].slice(0, 15);
+      }
+      await update(ref(db), updates);
+    }
+
+    function subscribeRoom(sala) {
+      if (state.online.unsub) state.online.unsub();
+      state.online.sala = sala;
+      state.online.lastAppliedVersion = -1;
+      state.online.unsub = onValue(ref(db, `salas/${sala}`), (snap) => {
+        if (!snap.exists()) {
+          state.online.data = null;
+          state.online.sala = "";
+          state.online.myPlayerId = null;
+          $("room-connected-panel").style.display = "none";
+          updateHUD();
+          showToast("La sala fue destruida.");
+          return;
+        }
+        const data = snap.val();
+        state.online.data = data;
+        state.online.version = data.version || 0;
+
+        // Sincronizar jugadores online al HUD
+        const jMap = data.jugadores || {};
+        const orden = (data.ordenTurnos || []).filter((id) => jMap[id]);
+        if (orden.length) {
+          state.players = orden.map((id, idx) => ({
+            id, uid: id, name: jMap[id].nombre, color: jMap[id].color || PRESET_COLORS[idx % PRESET_COLORS.length],
+            resources: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0, ...(jMap[id].datosJuego?.resources || {}) },
+            vp: jMap[id].datosJuego?.vp ?? 0
+          }));
+        }
+
+        if (data.tablero && data.version !== state.online.lastAppliedVersion && data.lastWriter !== state.online.myPlayerId) {
+          state.online.lastAppliedVersion = data.version;
+          applyBoardSnapshot(data.tablero);
+        }
+        renderRoomPanel();
+        updateHUD();
+      });
+    }
+
+    function renderRoomPanel() {
+      const data = state.online.data;
+      if (!data) { $("room-connected-panel").style.display = "none"; return; }
+      $("room-connected-panel").style.display = "block";
+      const jMap = data.jugadores || {};
+      const orden = (data.ordenTurnos || []).filter((id) => jMap[id]);
+      const soyAdmin = data.adminId === state.online.myPlayerId;
+
+      const list = $("room-players-list"); list.innerHTML = "";
+      orden.forEach((id) => {
+        const j = jMap[id];
+        const row = document.createElement("div"); row.className = "room-player-row";
+        const badge = data.adminId === id ? ' <span class="badge">ADMIN</span>' : "";
+        const yoTag = id === state.online.myPlayerId ? ' <span class="badge badge-green">TÚ</span>' : "";
+        row.innerHTML = `<span><span class="player-dot" style="background:${j.color || "#e5b964"}; margin-right:6px;"></span><strong>${j.nombre}</strong>${badge}${yoTag} — ${j.datosJuego?.vp ?? 0} PV</span>`;
+        if (soyAdmin && id !== state.online.myPlayerId) {
+          const btn = document.createElement("button"); btn.className = "btn btn-sm btn-danger"; btn.textContent = "Eliminar";
+          btn.onclick = async () => {
+            const nuevoOrden = orden.filter((x) => x !== id);
+            await update(ref(db, `salas/${state.online.sala}`), { [`jugadores/${id}`]: null, ordenTurnos: nuevoOrden, version: (data.version || 0) + 1 });
+          };
+          row.appendChild(btn);
+        }
+        list.appendChild(row);
+      });
+
+      $("room-admin-panel").style.display = soyAdmin ? "block" : "none";
+      if (soyAdmin) {
+        const opts = orden.map((id) => `<option value="${id}">${jMap[id].nombre}</option>`).join("");
+        $("admin-origin").innerHTML = opts;
+        $("admin-dest").innerHTML = opts;
+        $("admin-new-admin").innerHTML = orden.filter((id) => id !== state.online.myPlayerId).map((id) => `<option value="${id}">${jMap[id].nombre}</option>`).join("");
       }
     }
+
+    async function syncMyResourcesToRoom() {
+      if (!db || !state.online.sala || !state.online.myPlayerId) return;
+      const me = state.players.find((p) => p.id === state.online.myPlayerId);
+      if (!me) return;
+      await update(ref(db, `salas/${state.online.sala}/jugadores/${state.online.myPlayerId}/datosJuego`), {
+        resources: me.resources,
+        vp: me.vp
+      });
+    }
+
+    // Crear sala (Admin)
+    $("btn-room-create").addEventListener("click", async () => {
+      if (!firebaseReady) return setRoomMsg("Pega primero tu firebaseConfig real en el archivo.");
+      const sala = normSala($("room-name").value), roomPass = $("room-pass").value, nombre = normNombre($("player-name").value), pPass = $("player-pass").value;
+      if (!sala || !roomPass || !nombre || !pPass) return setRoomMsg("Completa sala, contraseña de sala, tu nombre y contraseña de nombre.");
+      const sRef = ref(db, `salas/${sala}`);
+      if ((await get(sRef)).exists()) return setRoomMsg("Esa sala ya existe. Usa 'Entrar / Cambiar a este nombre'.");
+
+      const id = crypto.randomUUID(), passHash = await sha256Hex(pPass), roomHash = await sha256Hex(roomPass);
+      const color = PRESET_COLORS[0];
+      await set(sRef, {
+        roomPassHash: roomHash, adminId: id, version: 1, lastWriter: id,
+        ordenTurnos: [id],
+        jugadores: { [id]: { nombre, passHash, color, datosJuego: { resources: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 }, vp: 0 } } },
+        tablero: serializeBoardSnapshot(),
+        historial: [`${nombre} creó la sala (Admin).`]
+      });
+      state.online.myPlayerId = id; state.online.myName = nombre;
+      saveDeviceSession(sala, nombre, id);
+      renderSavedSessionsUI(sala);
+      setRoomMsg("");
+      subscribeRoom(sala);
+      showToast(`Sala ${sala} creada.`);
+    });
+
+    // Entrar / Cambiar a otro nombre con contraseña propia (sin borrar perfiles anteriores del dispositivo)
+    $("btn-room-join").addEventListener("click", async () => {
+      if (!firebaseReady) return setRoomMsg("Pega primero tu firebaseConfig real en el archivo.");
+      const sala = normSala($("room-name").value), roomPass = $("room-pass").value, nombre = normNombre($("player-name").value), pPass = $("player-pass").value;
+      if (!sala || !roomPass || !nombre || !pPass) return setRoomMsg("Completa sala, contraseña de sala, tu nombre y contraseña de nombre.");
+      const sRef = ref(db, `salas/${sala}`);
+      const snap = await get(sRef);
+      if (!snap.exists()) return setRoomMsg("La sala no existe.");
+      const data = snap.val();
+      if (data.roomPassHash !== (await sha256Hex(roomPass))) return setRoomMsg("Contraseña de sala incorrecta.");
+
+      const pHash = await sha256Hex(pPass);
+      const jugadores = data.jugadores || {};
+      const existenteEntry = Object.entries(jugadores).find(([, j]) => j.nombre.toLowerCase() === nombre.toLowerCase());
+
+      let id;
+      if (existenteEntry) {
+        const [existId, existData] = existenteEntry;
+        if (existData.passHash && existData.passHash !== pHash) return setRoomMsg("Contraseña incorrecta para ese nombre.");
+        id = existId;
+      } else {
+        id = crypto.randomUUID();
+        const color = PRESET_COLORS[Object.keys(jugadores).length % PRESET_COLORS.length];
+        await runTransaction(sRef, (cur) => {
+          if (!cur) return cur;
+          cur.jugadores = cur.jugadores || {};
+          const dup = Object.values(cur.jugadores).some((j) => j.nombre.toLowerCase() === nombre.toLowerCase());
+          if (dup) return;
+          cur.jugadores[id] = { nombre, passHash: pHash, color, datosJuego: { resources: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 }, vp: 0 } };
+          cur.ordenTurnos = [...(cur.ordenTurnos || []), id];
+          cur.version = (cur.version || 0) + 1;
+          return cur;
+        });
+      }
+
+      state.online.myPlayerId = id; state.online.myName = nombre;
+      saveDeviceSession(sala, nombre, id);
+      renderSavedSessionsUI(sala);
+      setRoomMsg("");
+      subscribeRoom(sala);
+      showToast(`Conectado como ${nombre}.`);
+    });
+
+    // Salir de la sesión actual en memoria para entrar con otro nombre (conserva perfiles en localStorage)
+    $("btn-room-switch-mode").addEventListener("click", () => {
+      if (state.online.unsub) state.online.unsub();
+      state.online.unsub = null; state.online.sala = ""; state.online.myPlayerId = null; state.online.myName = ""; state.online.data = null;
+      $("room-connected-panel").style.display = "none";
+      $("player-name").value = ""; $("player-pass").value = "";
+      setRoomMsg("Sesión cerrada en esta pestaña. Tus perfiles guardados siguen disponibles; escribe nombre y contraseña.");
+      updateHUD();
+    });
+
+    $("btn-room-sync-now").addEventListener("click", () => pushRoomBoard("Tablero sincronizado por el anfitrión."));
+
+    $("btn-admin-transfer").addEventListener("click", async () => {
+      const data = state.online.data;
+      if (!data || data.adminId !== state.online.myPlayerId) return;
+      const o = $("admin-origin").value, d = $("admin-dest").value;
+      if (!o || !d || o === d) return setRoomMsg("Elige origen y destino distintos.");
+      const orig = data.jugadores?.[o], dest = data.jugadores?.[d];
+      if (!orig || !dest) return;
+      const nuevoOrden = (data.ordenTurnos || []).filter((x) => x !== o);
+      await update(ref(db, `salas/${state.online.sala}`), {
+        [`jugadores/${d}/datosJuego`]: orig.datosJuego || {},
+        [`jugadores/${o}`]: null,
+        ordenTurnos: nuevoOrden,
+        adminId: data.adminId === o ? d : data.adminId,
+        version: (data.version || 0) + 1
+      });
+      setRoomMsg(`Datos de ${orig.nombre} transferidos a ${dest.nombre} (conservó su nombre).`);
+    });
+
+    $("btn-admin-grant").addEventListener("click", async () => {
+      const data = state.online.data;
+      if (!data || data.adminId !== state.online.myPlayerId) return;
+      const nuevo = $("admin-new-admin").value;
+      if (!nuevo) return;
+      await update(ref(db, `salas/${state.online.sala}`), { adminId: nuevo, version: (data.version || 0) + 1 });
+    });
+
+    $("btn-admin-destroy").addEventListener("click", async () => {
+      const data = state.online.data;
+      if (!data || data.adminId !== state.online.myPlayerId) return;
+      if (!confirm("¿Destruir la sala y borrar todos sus datos?")) return;
+      await remove(ref(db, `salas/${state.online.sala}`));
+    });
+
+    function renderBoard() {
+      const vp = $("viewport-group"); vp.innerHTML = "";
+      vp.setAttribute("transform", `translate(${state.cam.x}, ${state.cam.y}) scale(${state.cam.zoom})`);
+      const gHex = el("g"), gEdge = el("g"), gVert = el("g");
+
+      state.tiles.forEach((tile, k) => {
+        const c = hexToPixel(tile.q, tile.r);
+        const pts = hexCorners(tile.q, tile.r).map((p) => `${p.x},${p.y}`).join(" ");
+        const tInfo = TERRAINS[tile.terrain] || TERRAINS.water;
+        gHex.appendChild(el("polygon", { points: pts, fill: tInfo.color, stroke: tInfo.stroke, "stroke-width": 3 }));
+        if (tInfo.icon) { const ic = el("text", { x: c.x, y: c.y - 12, "text-anchor": "middle", "font-size": 20 }); ic.textContent = tInfo.icon; gHex.appendChild(ic); }
+        if (tile.number && !state.robberTiles.has(k)) {
+          gHex.appendChild(el("circle", { cx: c.x, cy: c.y + 10, r: 16, fill: "#f8f1dc", stroke: "#7c6742", "stroke-width": 1.8 }));
+          const nt = el("text", { x: c.x, y: c.y + 15, "text-anchor": "middle", "font-size": 15, "font-weight": 800, fill: "#1e293b" }); nt.textContent = tile.number; gHex.appendChild(nt);
+        }
+        if (state.robberTiles.has(k)) {
+          gHex.appendChild(el("circle", { cx: c.x, cy: c.y, r: 14, fill: config.robberColor, stroke: "#fff", "stroke-width": 2 }));
+        }
+      });
+
+      state.edges.forEach((e) => {
+        if (e.road) {
+          const pl = state.players.find((p) => p.id === e.road.playerIdx) || state.players[e.road.playerIdx];
+          gEdge.appendChild(el("line", { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, stroke: pl?.color || "#fff", "stroke-width": 6, "stroke-linecap": "round" }));
+        }
+        if (state.tool === "road" && !e.road) {
+          const hit = el("line", { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, stroke: "rgba(250,204,21,0.55)", "stroke-width": 14, class: "edge-hit" });
+          hit.addEventListener("click", async () => {
+            e.road = { playerIdx: state.online.myPlayerId ?? state.currentPlayer };
+            renderBoard(); await pushRoomBoard("Camino colocado.");
+          });
+          gEdge.appendChild(hit);
+        }
+      });
+
+      state.vertices.forEach((v) => {
+        if (v.building) {
+          const pl = state.players.find((p) => p.id === v.building.playerIdx) || state.players[v.building.playerIdx];
+          gVert.appendChild(el("circle", { cx: v.x, cy: v.y, r: v.building.type === "city" ? 13 : 9, fill: pl?.color || "#e5b964", stroke: "#0f172a", "stroke-width": 2.2 }));
+        }
+        if (state.tool === "settlement" && !v.building) {
+          const hit = el("circle", { cx: v.x, cy: v.y, r: 11, fill: "rgba(255,255,255,0.35)", stroke: "#fff", class: "vertex-hit" });
+          hit.addEventListener("click", async () => {
+            const pIdx = state.online.myPlayerId ?? state.currentPlayer;
+            v.building = { playerIdx: pIdx, type: "settlement", variant: config.selectedShapeVariant };
+            const pl = state.players.find((p) => p.id === pIdx) || state.players[state.currentPlayer];
+            if (pl) pl.vp = (pl.vp || 0) + 1;
+            renderBoard(); updateHUD(); await syncMyResourcesToRoom(); await pushRoomBoard("Poblado colocado.");
+          });
+          gVert.appendChild(hit);
+        }
+      });
+      vp.appendChild(gHex); vp.appendChild(gEdge); vp.appendChild(gVert);
+    }
+
+    function updateHUD() {
+      $("online-room-lbl").textContent = state.online.sala || "Local";
+      $("online-me-lbl").textContent = state.online.myName || "Sin sesión";
+      $("tile-counter").textContent = `${state.tiles.size} / ${state.tiles.size}`;
+      const p = state.players[state.currentPlayer] || state.players[0];
+      if (!p) return;
+      $("turn-indicator").innerHTML = `<span class="player-dot" style="background:${p.color}; margin-right:5px;"></span>${p.name} (#${state.turnNumber})`;
+      const me = state.players.find((x) => x.id === state.online.myPlayerId) || p;
+      $("vp-badge").textContent = `${me.vp || 0} PV`;
+      const bar = $("resource-bar"); bar.innerHTML = "";
+      RES_KEYS.forEach((k) => { const sp = document.createElement("span"); sp.className = "res-pill"; sp.textContent = `${RES_ICONS[k]} ${me.resources[k] || 0}`; bar.appendChild(sp); });
+    }
+
+    function centerCamera() { const r = $("game-container").getBoundingClientRect(); state.cam.x = r.width / 2; state.cam.y = r.height / 2; state.cam.zoom = 0.85; }
+
+    $("btn-open-room").addEventListener("click", () => {
+      const sala = normSala($("room-name").value || state.online.sala);
+      if (sala) renderSavedSessionsUI(sala);
+      $("room-modal").classList.remove("hidden");
+    });
+    $("room-name").addEventListener("input", () => renderSavedSessionsUI(normSala($("room-name").value)));
+    $("btn-close-room").addEventListener("click", () => $("room-modal").classList.add("hidden"));
+    $("btn-open-setup").addEventListener("click", () => $("setup-modal").classList.remove("hidden"));
+    $("btn-close-setup").addEventListener("click", () => $("setup-modal").classList.add("hidden"));
+    $("btn-apply-setup").addEventListener("click", async () => {
+      config.playerCount = Math.max(1, Math.min(12, Number($("cfg-players").value) || 4));
+      config.size = $("cfg-size").value;
+      $("setup-modal").classList.add("hidden");
+      newBoard();
+      if (state.online.sala) await pushRoomBoard("Tablero regenerado.");
+    });
+    $("btn-regenerate").addEventListener("click", async () => { newBoard(); if (state.online.sala) await pushRoomBoard("Tablero regenerado."); });
+    $("btn-roll-dice").addEventListener("click", async () => {
+      const d1 = 1 + Math.floor(Math.random() * 6), d2 = 1 + Math.floor(Math.random() * 6), total = d1 + d2;
+      $("dice-result").textContent = `Dados: ${d1} + ${d2} = ${total}`;
+      if (total !== 7) {
+        state.vertices.forEach((v) => {
+          if (!v.building) return;
+          v.hexKeys.forEach((hk) => {
+            if (state.robberTiles.has(hk)) return;
+            const t = state.tiles.get(hk);
+            if (t?.number === total && TERRAINS[t.terrain]?.res) {
+              const pl = state.players.find((p) => p.id === v.building.playerIdx) || state.players[v.building.playerIdx];
+              if (pl) pl.resources[TERRAINS[t.terrain].res] = (pl.resources[TERRAINS[t.terrain].res] || 0) + (v.building.type === "city" ? 2 : 1);
+            }
+          });
+        });
+      }
+      updateHUD(); await syncMyResourcesToRoom(); await pushRoomBoard(`Tirada ${total}.`);
+    });
+    $("btn-end-turn").addEventListener("click", async () => {
+      state.currentPlayer = (state.currentPlayer + 1) % Math.max(1, state.players.length);
+      if (state.currentPlayer === 0) state.turnNumber++;
+      updateHUD(); await pushRoomBoard("Turno pasado.");
+    });
+
+    document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+      state.tool = b.dataset.tool;
+      document.querySelectorAll("[data-tool]").forEach((x) => x.classList.toggle("active", x === b));
+      $("active-tool-badge").textContent = `Herramienta: ${state.tool}`;
+    }));
+    $("btn-toggle-actions").addEventListener("click", (e) => { e.stopPropagation(); $("actions-dropdown").classList.toggle("open"); });
+    document.addEventListener("click", (e) => { if (!e.target.closest(".actions-menu-wrapper")) $("actions-dropdown").classList.remove("open"); });
+    $("btn-zoom-in").addEventListener("click", () => { state.cam.zoom = Math.min(2.4, state.cam.zoom * 1.18); renderBoard(); });
+    $("btn-zoom-out").addEventListener("click", () => { state.cam.zoom = Math.max(0.25, state.cam.zoom / 1.18); renderBoard(); });
+    $("btn-zoom-reset").addEventListener("click", () => { centerCamera(); renderBoard(); });
+
+    const container = $("game-container");
+    container.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".vertex-hit,.edge-hit,.card,.hud-bottom-center")) return;
+      state.isPanning = true; state.panStart = { x: e.clientX - state.cam.x, y: e.clientY - state.cam.y }; container.classList.add("panning");
+    });
+    window.addEventListener("pointermove", (e) => { if (!state.isPanning) return; state.cam.x = e.clientX - state.panStart.x; state.cam.y = e.clientY - state.panStart.y; renderBoard(); });
+    window.addEventListener("pointerup", () => { state.isPanning = false; container.classList.remove("panning"); });
+
+    const bar = $("quick-shape-bar");
+    for (let i = 0; i < MAX_SHAPE_VARIANTS; i++) {
+      const b = document.createElement("button"); b.className = "shape-variant-btn" + (i === 0 ? " selected" : ""); b.textContent = String(i + 1);
+      b.onclick = () => { config.selectedShapeVariant = i; bar.querySelectorAll("button").forEach((x, idx) => x.classList.toggle("selected", idx === i)); };
+      bar.appendChild(b);
+    }
+
+    newBoard();
   </script>
 </body>
 </html>
